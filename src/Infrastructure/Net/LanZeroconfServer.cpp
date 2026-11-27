@@ -53,19 +53,12 @@ LanZeroconfServer::LanZeroconfServer(
 
 void LanZeroconfServer::registerEndpoint(const char *uri) {
   server_.on(uri, HTTP_OPTIONS, [this]() {
-    server_.sendHeader("Access-Control-Allow-Origin", "*");
-    server_.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    server_.sendHeader("Access-Control-Allow-Headers",
-                       "Content-Type, Authorization");
-    server_.sendHeader("Access-Control-Allow-Private-Network", "true");
     server_.send(204, "text/plain", "");
   });
   server_.on(uri, HTTP_POST, [this, uri]() {
     String body = server_.arg("plain");
     responseBuf_[0] = '\0';
     dispatchZeroconf(uri, body, responseBuf_, sizeof(responseBuf_));
-    server_.sendHeader("Access-Control-Allow-Origin", "*");
-    server_.sendHeader("Access-Control-Allow-Private-Network", "true");
     server_.send(200, "application/json", responseBuf_);
   });
 }
@@ -101,8 +94,6 @@ void LanZeroconfServer::startServer() {
     responseBuf_[0] = '\0';
     dispatchZeroconf("/zeroconf/info", String("{}"), responseBuf_,
                      sizeof(responseBuf_));
-    server_.sendHeader("Access-Control-Allow-Origin", "*");
-    server_.sendHeader("Access-Control-Allow-Private-Network", "true");
     server_.send(200, "application/json", responseBuf_);
   });
 
@@ -287,6 +278,13 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
   JsonVariant dataObj;
 
   const std::string deviceKeyStr = config.device_key.c_str();
+  const bool isPublicReadUri =
+      std::strcmp(uri, "/zeroconf/info") == 0 ||
+      std::strcmp(uri, "/zeroconf/signal_strength") == 0;
+  if (isAccountBound() && !isEncrypted && !isPublicReadUri) {
+    writeError(401);
+    return;
+  }
 
   if (isEncrypted) {
     const char *ivB64 = outerDoc["iv"];
