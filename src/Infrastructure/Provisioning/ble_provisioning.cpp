@@ -75,7 +75,7 @@ static void buildBleStateJson(String& out) {
     idDoc["channel_count"]          = RELAY_CHANNEL_COUNT;
     idDoc["device_id"]              = config.device_id;
     idDoc["chip_id"]                = config.device_id;
-    idDoc["device_key"]             = config.device_key;
+    idDoc["device_key"]             = isAccountBound() ? "" : config.device_key;
     idDoc["mac"]                    = WiFi.macAddress();
     idDoc["version"]                = FIRMWARE_VERSION;
     idDoc["config_state"]           = cfgState;
@@ -509,23 +509,8 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
         indicator->show(relay::domain::IndicatorStatus::QuickPairing);
     }
 
-    if (config.device_id.length() == 0) {
-        uint64_t chipId = ESP.getEfuseMac();
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%04X%08X", (uint16_t)(chipId >> 32), (uint32_t)chipId);
-        config.device_id = String(buf);
-    }
-
-    if (config.device_key.length() == 0) {
-        uint64_t mac = ESP.getEfuseMac();
-        char buf[37];
-        snprintf(buf, sizeof(buf), "%08X-%04X-4%03X-%04X-%012llX",
-                 (uint32_t)(mac & 0xFFFFFFFF),
-                 (uint16_t)((mac >> 32) & 0xFFFF),
-                 (uint16_t)((mac >> 16) & 0x0FFF),
-                 (uint16_t)(((mac >> 48) & 0x3FFF) | 0x8000),
-                 (unsigned long long)(mac ^ 0x5A5A5A5A5A5AULL));
-        config.device_key = String(buf);
+    if (config.device_id.length() == 0 || config.device_key.length() == 0) {
+        initConfig();
     }
 
     wifi_event_id_t evId = WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
