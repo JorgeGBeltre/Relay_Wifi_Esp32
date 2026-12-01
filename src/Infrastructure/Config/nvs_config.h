@@ -51,3 +51,5 @@ bool savePulseConfigNvs(bool enabled, uint32_t widthMs);
 bool saveSledOnlineNvs(bool enabled);
 bool saveTimersNvs(const relay::domain::ScheduledTimer* timers, size_t count);
 size_t loadTimersNvs(relay::domain::ScheduledTimer* timers, size_t maxCount);
+bool saveLastCommandSequenceNvs(uint64_t seq);
+uint64_t loadLastCommandSequenceNvs();

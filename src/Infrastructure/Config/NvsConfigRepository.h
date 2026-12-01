@@ -84,6 +84,14 @@ public:
         return ::loadTimersNvs(timers, maxCount);
     }
 
+    bool saveLastCommandSequence(uint64_t seq) override {
+        return ::saveLastCommandSequenceNvs(seq);
+    }
+
+    uint64_t loadLastCommandSequence() override {
+        return ::loadLastCommandSequenceNvs();
+    }
+
 private:
     static domain::DeviceConfig toDomain(const AppConfig& c) {
         domain::DeviceConfig d;

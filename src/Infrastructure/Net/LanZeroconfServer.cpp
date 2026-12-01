@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <esp_system.h>
 #include <mbedtls/sha256.h>
 
 namespace {
@@ -231,8 +232,7 @@ void LanZeroconfServer::notifyMdnsStateChange() {
 
   if (config.device_key.length() > 0) {
     uint8_t rawIv[16] = {0};
-    std::snprintf(reinterpret_cast<char *>(rawIv), sizeof(rawIv), "%015u",
-                  sequence_);
+    esp_fill_random(rawIv, sizeof(rawIv));
     char ivB64[32] = {0};
     app::CryptoUtils::base64Encode(rawIv, 16, ivB64, sizeof(ivB64));
     char dataB64[360] = {0};
@@ -289,19 +289,34 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
   if (isEncrypted) {
     const char *ivB64 = outerDoc["iv"];
     const char *dataB64 = outerDoc["data"];
+    const char *sigHex = outerDoc["sig"];
+    char seqFallbackBuf[24] = {0};
+    const char *seqStr = outerDoc["sequence"];
+    if (!seqStr && outerDoc.containsKey("seq")) {
+      std::snprintf(seqFallbackBuf, sizeof(seqFallbackBuf), "%llu",
+                    static_cast<unsigned long long>(outerDoc["seq"].as<uint64_t>()));
+      seqStr = seqFallbackBuf;
+    }
     if (!ivB64 || !dataB64 || deviceKeyStr.empty()) {
       writeError(400);
       return;
     }
-    static char seenIvs[16][36] = {{0}};
-    static size_t seenIvHead = 0;
-    const size_t ivLen = std::strlen(ivB64);
-    if (ivLen == 0 || ivLen >= sizeof(seenIvs[0])) {
+    uint8_t rawIv[24] = {0};
+    if (app::CryptoUtils::base64Decode(ivB64, rawIv, sizeof(rawIv)) != 16) {
       writeError(400);
       return;
     }
-    for (size_t i = 0; i < 16; ++i) {
-      if (seenIvs[i][0] != '\0' && std::strcmp(seenIvs[i], ivB64) == 0) {
+    if (!sigHex || !app::CryptoUtils::verifyZeroconfHmac(
+                       deviceKeyStr.c_str(), uri, seqStr ? seqStr : "", ivB64,
+                       dataB64, sigHex)) {
+      writeError(401);
+      return;
+    }
+    static uint8_t seenRawIvs[32][16] = {{0}};
+    static bool seenRawIvValid[32] = {false};
+    static size_t seenIvHead = 0;
+    for (size_t i = 0; i < 32; ++i) {
+      if (seenRawIvValid[i] && std::memcmp(seenRawIvs[i], rawIv, 16) == 0) {
         writeError(409);
         return;
       }
@@ -316,8 +331,9 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
       writeError(400);
       return;
     }
-    std::memcpy(seenIvs[seenIvHead], ivB64, ivLen + 1);
-    seenIvHead = (seenIvHead + 1) % 16;
+    std::memcpy(seenRawIvs[seenIvHead], rawIv, 16);
+    seenRawIvValid[seenIvHead] = true;
+    seenIvHead = (seenIvHead + 1) % 32;
     dataObj = innerDoc.as<JsonVariant>();
   } else if (outerDoc["data"].is<JsonObject>()) {
     dataObj = outerDoc["data"];
@@ -419,7 +435,8 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
         outlet = (ch > 0) ? (ch - 1) : 0;
       }
       if (outlet < 0 || static_cast<size_t>(outlet) >= allStates.size()) {
-        outlet = 0;
+        writeError(400);
+        return;
       }
       const std::string &targetId =
           allStates[static_cast<size_t>(outlet)].deviceId;
@@ -563,6 +580,7 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
       std::strcmp(uri, "/zeroconf/config") == 0) {
     domain::DeviceConfig devCfg;
     configRepo_.load(devCfg);
+    const bool bound = isAccountBound();
     const char *ssid = dataObj["ssid"] | dataObj["wifi_ssid"];
     if (std::strcmp(uri, "/zeroconf/wifi") == 0 &&
         (!ssid || std::strlen(ssid) == 0 || std::strlen(ssid) > 32)) {
@@ -573,30 +591,42 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
       devCfg.wifiSsid = ssid;
       devCfg.wifiPass = dataObj["password"] | (dataObj["wifi_pass"] | "");
     }
-    if (const char *brk = dataObj["mqtt_broker"] |
-                          (dataObj["serverName"] | dataObj["server"])) {
-      if (std::strlen(brk) > 0)
-        devCfg.mqttBroker = brk;
-    }
-    if (dataObj.containsKey("mqtt_port") || dataObj.containsKey("port")) {
+    if (!bound) {
+      if (const char *brk = dataObj["mqtt_broker"] |
+                            (dataObj["serverName"] | dataObj["server"])) {
+        if (std::strlen(brk) > 0)
+          devCfg.mqttBroker = brk;
+      }
+      if (dataObj.containsKey("mqtt_port") || dataObj.containsKey("port")) {
+        int p = dataObj["mqtt_port"] | (dataObj["port"] | 0);
+        if (p > 0 && p <= 65535)
+          devCfg.mqttPort = p;
+      }
+      if (const char *usr =
+              dataObj["mqtt_user"] | (dataObj["apikey"] | dataObj["account"])) {
+        if (std::strlen(usr) > 0)
+          devCfg.mqttUser = usr;
+      }
+      if (const char *mp = dataObj["mqtt_pass"]) {
+        devCfg.mqttPass = mp;
+      }
+      if (const char *dk = dataObj["devicekey"] | dataObj["device_key"]) {
+        if (std::strlen(dk) > 0)
+          devCfg.deviceKey = dk;
+      }
+      if (const char *tok = dataObj["bind_token"] | dataObj["token"]) {
+        devCfg.bindToken = tok;
+      }
+      if (const char *ohk = dataObj["ota_hmac_key"] | dataObj["ota_key"]) {
+        if (std::strlen(ohk) > 0)
+          devCfg.otaHmacKey = ohk;
+      }
+    } else if (dataObj.containsKey("mqtt_port") || dataObj.containsKey("port")) {
       int p = dataObj["mqtt_port"] | (dataObj["port"] | 0);
-      if (p > 0 && p <= 65535)
-        devCfg.mqttPort = p;
-    }
-    if (const char *usr =
-            dataObj["mqtt_user"] | (dataObj["apikey"] | dataObj["account"])) {
-      if (std::strlen(usr) > 0)
-        devCfg.mqttUser = usr;
-    }
-    if (const char *mp = dataObj["mqtt_pass"]) {
-      devCfg.mqttPass = mp;
-    }
-    if (const char *dk = dataObj["devicekey"] | dataObj["device_key"]) {
-      if (std::strlen(dk) > 0)
-        devCfg.deviceKey = dk;
-    }
-    if (const char *tok = dataObj["bind_token"] | dataObj["token"]) {
-      devCfg.bindToken = tok;
+      if (p == 1883) {
+        writeError(403);
+        return;
+      }
     }
     configRepo_.save(devCfg);
     writeError(0);

@@ -155,39 +155,41 @@ static bool parseJsonCredentials(const std::string& raw) {
         else if (doc.containsKey("password")) config.wifi_pass = doc["password"].as<String>();
     }
 
-    if (doc.containsKey("mqtt_broker")) config.mqtt_broker = doc["mqtt_broker"].as<String>();
-    else if (doc.containsKey("broker")) config.mqtt_broker = doc["broker"].as<String>();
-    else if (doc.containsKey("server")) config.mqtt_broker = doc["server"].as<String>();
+    if (!isAccountBound()) {
+        if (doc.containsKey("mqtt_broker")) config.mqtt_broker = doc["mqtt_broker"].as<String>();
+        else if (doc.containsKey("broker")) config.mqtt_broker = doc["broker"].as<String>();
+        else if (doc.containsKey("server")) config.mqtt_broker = doc["server"].as<String>();
 
-    if (doc.containsKey("mqtt_port")) config.mqtt_port = doc["mqtt_port"].as<int>();
-    else if (doc.containsKey("port")) config.mqtt_port = doc["port"].as<int>();
+        if (doc.containsKey("mqtt_port")) config.mqtt_port = doc["mqtt_port"].as<int>();
+        else if (doc.containsKey("port")) config.mqtt_port = doc["port"].as<int>();
 
-    if (doc.containsKey("account")) config.mqtt_user = doc["account"].as<String>();
-    else if (doc.containsKey("user")) config.mqtt_user = doc["user"].as<String>();
-    else if (doc.containsKey("user_id")) config.mqtt_user = doc["user_id"].as<String>();
-    else if (doc.containsKey("account_id")) config.mqtt_user = doc["account_id"].as<String>();
-    else if (doc.containsKey("email")) config.mqtt_user = doc["email"].as<String>();
-    else if (doc.containsKey("mqtt_user")) config.mqtt_user = doc["mqtt_user"].as<String>();
-    else if (doc.containsKey("api_key")) config.mqtt_user = doc["api_key"].as<String>();
+        if (doc.containsKey("account")) config.mqtt_user = doc["account"].as<String>();
+        else if (doc.containsKey("user")) config.mqtt_user = doc["user"].as<String>();
+        else if (doc.containsKey("user_id")) config.mqtt_user = doc["user_id"].as<String>();
+        else if (doc.containsKey("account_id")) config.mqtt_user = doc["account_id"].as<String>();
+        else if (doc.containsKey("email")) config.mqtt_user = doc["email"].as<String>();
+        else if (doc.containsKey("mqtt_user")) config.mqtt_user = doc["mqtt_user"].as<String>();
+        else if (doc.containsKey("api_key")) config.mqtt_user = doc["api_key"].as<String>();
 
-    if (doc.containsKey("mqtt_pass")) config.mqtt_pass = doc["mqtt_pass"].as<String>();
-    else if (doc.containsKey("pass_mqtt")) config.mqtt_pass = doc["pass_mqtt"].as<String>();
+        if (doc.containsKey("mqtt_pass")) config.mqtt_pass = doc["mqtt_pass"].as<String>();
+        else if (doc.containsKey("pass_mqtt")) config.mqtt_pass = doc["pass_mqtt"].as<String>();
 
-    if (doc.containsKey("device_id")) config.device_id = doc["device_id"].as<String>();
-    else if (doc.containsKey("id")) config.device_id = doc["id"].as<String>();
-    else if (doc.containsKey("deviceid")) config.device_id = doc["deviceid"].as<String>();
+        if (doc.containsKey("device_id")) config.device_id = doc["device_id"].as<String>();
+        else if (doc.containsKey("id")) config.device_id = doc["id"].as<String>();
+        else if (doc.containsKey("deviceid")) config.device_id = doc["deviceid"].as<String>();
 
-    if (doc.containsKey("device_key")) config.device_key = doc["device_key"].as<String>();
-    else if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();
-    else if (doc.containsKey("apikey")) config.device_key = doc["apikey"].as<String>();
+        if (doc.containsKey("device_key")) config.device_key = doc["device_key"].as<String>();
+        else if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();
+        else if (doc.containsKey("apikey")) config.device_key = doc["apikey"].as<String>();
 
-    if (doc.containsKey("bind_token")) config.bind_token = doc["bind_token"].as<String>();
-    else if (doc.containsKey("token")) config.bind_token = doc["token"].as<String>();
-    else if (doc.containsKey("claim_token")) config.bind_token = doc["claim_token"].as<String>();
-    else if (doc.containsKey("account_token")) config.bind_token = doc["account_token"].as<String>();
+        if (doc.containsKey("bind_token")) config.bind_token = doc["bind_token"].as<String>();
+        else if (doc.containsKey("token")) config.bind_token = doc["token"].as<String>();
+        else if (doc.containsKey("claim_token")) config.bind_token = doc["claim_token"].as<String>();
+        else if (doc.containsKey("account_token")) config.bind_token = doc["account_token"].as<String>();
 
-    if (doc.containsKey("ota_hmac_key")) config.ota_hmac_key = doc["ota_hmac_key"].as<String>();
-    else if (doc.containsKey("ota_key")) config.ota_hmac_key = doc["ota_key"].as<String>();
+        if (doc.containsKey("ota_hmac_key")) config.ota_hmac_key = doc["ota_hmac_key"].as<String>();
+        else if (doc.containsKey("ota_key")) config.ota_hmac_key = doc["ota_key"].as<String>();
+    }
 
     if (doc.containsKey("startup")) {
         String st = doc["startup"].as<String>();
@@ -243,14 +245,16 @@ static bool parseKeyValueFrame(const std::string& raw) {
 
         if (k == "wifi_ssid" || k == "ssid") { config.wifi_ssid = v.c_str(); matched = true; }
         else if (k == "wifi_pass" || k == "pass" || k == "password") { config.wifi_pass = v.c_str(); matched = true; }
-        else if (k == "mqtt_broker" || k == "broker" || k == "server") { config.mqtt_broker = v.c_str(); matched = true; }
-        else if (k == "mqtt_port" || k == "port") { config.mqtt_port = atoi(v.c_str()); matched = true; }
-        else if (k == "account" || k == "user" || k == "user_id" || k == "account_id" || k == "email" || k == "mqtt_user" || k == "api_key") { config.mqtt_user = v.c_str(); matched = true; }
-        else if (k == "mqtt_pass" || k == "pass_mqtt") { config.mqtt_pass = v.c_str(); matched = true; }
-        else if (k == "device_id" || k == "id" || k == "deviceid") { config.device_id = v.c_str(); matched = true; }
-        else if (k == "device_key" || k == "devicekey" || k == "apikey") { config.device_key = v.c_str(); matched = true; }
-        else if (k == "bind_token" || k == "token" || k == "claim_token" || k == "account_token") { config.bind_token = v.c_str(); matched = true; }
-        else if (k == "ota_hmac_key" || k == "ota_key") { config.ota_hmac_key = v.c_str(); matched = true; }
+        else if (!isAccountBound()) {
+            if (k == "mqtt_broker" || k == "broker" || k == "server") { config.mqtt_broker = v.c_str(); matched = true; }
+            else if (k == "mqtt_port" || k == "port") { config.mqtt_port = atoi(v.c_str()); matched = true; }
+            else if (k == "account" || k == "user" || k == "user_id" || k == "account_id" || k == "email" || k == "mqtt_user" || k == "api_key") { config.mqtt_user = v.c_str(); matched = true; }
+            else if (k == "mqtt_pass" || k == "pass_mqtt") { config.mqtt_pass = v.c_str(); matched = true; }
+            else if (k == "device_id" || k == "id" || k == "deviceid") { config.device_id = v.c_str(); matched = true; }
+            else if (k == "device_key" || k == "devicekey" || k == "apikey") { config.device_key = v.c_str(); matched = true; }
+            else if (k == "bind_token" || k == "token" || k == "claim_token" || k == "account_token") { config.bind_token = v.c_str(); matched = true; }
+            else if (k == "ota_hmac_key" || k == "ota_key") { config.ota_hmac_key = v.c_str(); matched = true; }
+        }
     }
 
     if (matched) {
@@ -285,11 +289,17 @@ class StringWriteCallback : public NimBLECharacteristicCallbacks {
 public:
     String* _target;
     bool _isSecret;
-    StringWriteCallback(String* target, bool isSecret) : _target(target), _isSecret(isSecret) {}
+    bool _allowWhenBound;
+    StringWriteCallback(String* target, bool isSecret, bool allowWhenBound = false)
+        : _target(target), _isSecret(isSecret), _allowWhenBound(allowWhenBound) {}
     void onRead(NimBLECharacteristic* c) override {
         c->setValue(_isSecret ? "" : _target->c_str());
     }
     void onWrite(NimBLECharacteristic* c) override {
+        if (isAccountBound() && !_allowWhenBound) {
+            c->setValue("");
+            return;
+        }
         std::string val = c->getValue();
         *_target = val.c_str();
         if (!_isSecret) {
@@ -310,6 +320,10 @@ public:
         c->setValue(String(*_target).c_str());
     }
     void onWrite(NimBLECharacteristic* c) override {
+        if (isAccountBound()) {
+            c->setValue(String(*_target).c_str());
+            return;
+        }
         std::string val = c->getValue();
         if (val.size() == 2 && (!isdigit((unsigned char)val[0]) || !isdigit((unsigned char)val[1]))) {
             uint16_t p = (uint8_t)val[0] | ((uint8_t)val[1] << 8);
@@ -328,6 +342,10 @@ public:
         c->setValue(config.device_id.c_str());
     }
     void onWrite(NimBLECharacteristic* c) override {
+        if (isAccountBound()) {
+            c->setValue(config.device_id.c_str());
+            return;
+        }
         std::string val = c->getValue();
         if (!val.empty()) {
             config.device_id = val.c_str();
@@ -339,16 +357,20 @@ public:
 class DevKeyCallback : public NimBLECharacteristicCallbacks {
 public:
     void onRead(NimBLECharacteristic* c) override {
-        c->setValue(config.device_key.c_str());
+        c->setValue(isAccountBound() ? "" : config.device_key.c_str());
     }
 };
 
 class BindTokenCallback : public NimBLECharacteristicCallbacks {
 public:
     void onRead(NimBLECharacteristic* c) override {
-        c->setValue(config.bind_token.c_str());
+        c->setValue(isAccountBound() ? "" : config.bind_token.c_str());
     }
     void onWrite(NimBLECharacteristic* c) override {
+        if (isAccountBound()) {
+            c->setValue("");
+            return;
+        }
         std::string val = c->getValue();
         config.bind_token = val.c_str();
         c->setValue(val);
@@ -523,9 +545,11 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
         }
     });
 
-    // 1. Activar SmartConfig (ESP-Touch / AirKiss) en paralelo
+    // 1. Activar SmartConfig (ESP-Touch / AirKiss) sólo cuando el equipo NO está vinculado a una cuenta
     WiFi.mode(WIFI_STA);
-    WiFi.beginSmartConfig();
+    if (!isAccountBound()) {
+        WiFi.beginSmartConfig();
+    }
 
     // 2. Activar servidor BLE GATT 'RELAY-<DeviceID>'
     String advName = "RELAY-" + config.device_id;
@@ -563,22 +587,22 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
 
     NimBLEService* service = server->createService(SERVICE_UUID);
 
-    auto mkChar = [&](const char* uuid, String* field, bool isSecret) {
+    auto mkChar = [&](const char* uuid, String* field, bool isSecret, bool allowWhenBound = false) {
         uint32_t props = isSecret ? NIMBLE_PROPERTY::WRITE : (NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::READ);
         NimBLECharacteristic* ch = service->createCharacteristic(uuid, props);
-        ch->setCallbacks(new StringWriteCallback(field, isSecret));
+        ch->setCallbacks(new StringWriteCallback(field, isSecret, allowWhenBound));
         if (!isSecret) {
             ch->setValue(field->c_str());
         }
         return ch;
     };
 
-    mkChar(CHAR_WIFISSID_UUID,  &config.wifi_ssid,   false);
-    mkChar(CHAR_WIFIPASS_UUID,  &config.wifi_pass,   true);
-    mkChar(CHAR_BROKER_UUID,    &config.mqtt_broker, false);
-    mkChar(CHAR_MQTTUSER_UUID,  &config.mqtt_user,   true);
-    mkChar(CHAR_MQTTPASS_UUID,  &config.mqtt_pass,   true);
-    mkChar(CHAR_OTAKEY_UUID,    &config.ota_hmac_key, true);
+    mkChar(CHAR_WIFISSID_UUID,  &config.wifi_ssid,   false, true);
+    mkChar(CHAR_WIFIPASS_UUID,  &config.wifi_pass,   true,  true);
+    mkChar(CHAR_BROKER_UUID,    &config.mqtt_broker, false, false);
+    mkChar(CHAR_MQTTUSER_UUID,  &config.mqtt_user,   true,  false);
+    mkChar(CHAR_MQTTPASS_UUID,  &config.mqtt_pass,   true,  false);
+    mkChar(CHAR_OTAKEY_UUID,    &config.ota_hmac_key, true, false);
 
     NimBLECharacteristic* devIdChar = service->createCharacteristic(
         CHAR_DEVID_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::READ);
@@ -588,12 +612,12 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
     NimBLECharacteristic* devKeyChar = service->createCharacteristic(
         CHAR_DEVKEY_UUID, NIMBLE_PROPERTY::READ);
     devKeyChar->setCallbacks(new DevKeyCallback());
-    devKeyChar->setValue(config.device_key.c_str());
+    devKeyChar->setValue(isAccountBound() ? "" : config.device_key.c_str());
 
     NimBLECharacteristic* bindTokenChar = service->createCharacteristic(
         CHAR_BINDTOKEN_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::READ);
     bindTokenChar->setCallbacks(new BindTokenCallback());
-    bindTokenChar->setValue(config.bind_token.c_str());
+    bindTokenChar->setValue(isAccountBound() ? "" : config.bind_token.c_str());
 
     NimBLECharacteristic* portChar = service->createCharacteristic(
         CHAR_PORT_UUID, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::READ);
@@ -778,7 +802,9 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
 
                 // Reanudar escucha y extender ventana para permitir al usuario corregir la clave
                 WiFi.mode(WIFI_STA);
-                WiFi.beginSmartConfig();
+                if (!isAccountBound()) {
+                    WiFi.beginSmartConfig();
+                }
                 start = millis();
             }
         }

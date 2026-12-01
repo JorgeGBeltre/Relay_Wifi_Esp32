@@ -30,6 +30,8 @@ public:
     virtual bool saveSledOnline(bool enabled) { (void)enabled; return false; }
     virtual bool saveTimers(const ScheduledTimer* timers, size_t count) { (void)timers; (void)count; return false; }
     virtual size_t loadTimers(ScheduledTimer* timers, size_t maxCount) { (void)timers; (void)maxCount; return 0; }
+    virtual bool saveLastCommandSequence(uint64_t seq) { (void)seq; return false; }
+    virtual uint64_t loadLastCommandSequence() { return 0ULL; }
 };
 
 } // namespace relay::domain

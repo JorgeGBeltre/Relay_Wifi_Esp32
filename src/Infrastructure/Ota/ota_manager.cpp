@@ -1,4 +1,5 @@
 #include "Infrastructure/Ota/ota_manager.h"
+#include "Infrastructure/Config/config.h"
 #include "Infrastructure/Config/nvs_config.h"
 #include "Infrastructure/Messaging/mqtt_client.h"
 #include "MQTTOTAv5.h"
@@ -17,6 +18,9 @@ void initOTA(const String& deviceId, const String& firmwareVersion) {
                   deviceId.c_str(), firmwareVersion.c_str());
 
     ota.begin(mqtt, deviceId, firmwareVersion);
+#ifdef MQTTOTAV5_HAS_V106_FEATURES
+    ota.setExpectedModel(String(RELAY_MODEL_NAME) + "|WiFi-SmartSwitch|Relay-Wifi|relay-switch");
+#endif
     if (config.ota_hmac_key.length() > 0) {
         ota.setSecurityKey(config.ota_hmac_key.c_str());
     }

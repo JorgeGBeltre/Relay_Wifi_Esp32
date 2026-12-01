@@ -120,9 +120,10 @@ size_t TimerSchedulerService::applyActionToTarget(uint8_t channel, bool action, 
         return changed;
     }
 
-    const size_t idx = (static_cast<size_t>(channel - 1U) < allStates.size())
-        ? static_cast<size_t>(channel - 1U)
-        : 0U;
+    if (static_cast<size_t>(channel - 1U) >= allStates.size()) {
+        return 0;
+    }
+    const size_t idx = static_cast<size_t>(channel - 1U);
     if (onlyIfChanged && allStates[idx].currentState == action) {
         return 0;
     }
@@ -172,8 +173,11 @@ size_t TimerSchedulerService::evaluate(uint32_t currentEpochSec, unsigned long n
                 }
             }
         } else if (t.type == domain::TimerType::Duration) {
+            if (t.cycleStartEpochSec > 0U && currentEpochSec < t.cycleStartEpochSec) {
+                continue;
+            }
             if (t.cyclePeriodSec >= 2U && t.cycleOnDurationSec > 0U && t.cycleOnDurationSec < t.cyclePeriodSec) {
-                const uint32_t anchor = (t.cycleStartEpochSec > 0U && currentEpochSec >= t.cycleStartEpochSec)
+                const uint32_t anchor = (t.cycleStartEpochSec > 0U)
                     ? t.cycleStartEpochSec
                     : currentEpochSec;
                 const uint32_t elapsed = (currentEpochSec - anchor) % t.cyclePeriodSec;

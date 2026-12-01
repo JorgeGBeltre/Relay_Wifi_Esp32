@@ -129,7 +129,7 @@ public:
             if (t.externalId[0] != '\0') {
                 obj["id"] = t.externalId;
             } else {
-                obj["id"] = String(t.id);
+                obj["id"] = std::to_string(t.id);
             }
             obj["enabled"] = t.enabled;
             obj["channel"] = t.channel;

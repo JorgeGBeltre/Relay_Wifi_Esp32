@@ -73,13 +73,14 @@ public:
                 const char* cfgState = resolveDeviceConfigState(wifiConn, false);
                 const bool adoptReady = hasWifi && !isAccountBound();
 
+                const char* exposedKey        = isAccountBound() ? "" : config.device_key.c_str();
                 doc["deviceid"]               = resolvedId;
                 doc["device_id"]              = resolvedId;
                 doc["chipid"]                 = chipHex;
                 doc["chip_id"]                = chipHex;
-                doc["apikey"]                 = config.device_key.c_str();
-                doc["devicekey"]              = config.device_key.c_str();
-                doc["device_key"]             = config.device_key.c_str();
+                doc["apikey"]                 = exposedKey;
+                doc["devicekey"]              = exposedKey;
+                doc["device_key"]             = exposedKey;
                 doc["device_family"]          = "relay_wifi";
                 doc["device_code"]            = 1;
                 doc["device_type"]            = "Relay-Wifi";
@@ -146,22 +147,26 @@ public:
                     else config.wifi_pass = "";
                 }
 
-                if (doc.containsKey("serverName")) config.mqtt_broker = doc["serverName"].as<String>();
-                else if (doc.containsKey("mqtt_broker")) config.mqtt_broker = doc["mqtt_broker"].as<String>();
-                else if (doc.containsKey("server")) config.mqtt_broker = doc["server"].as<String>();
+                if (!isAccountBound()) {
+                    if (doc.containsKey("serverName")) config.mqtt_broker = doc["serverName"].as<String>();
+                    else if (doc.containsKey("mqtt_broker")) config.mqtt_broker = doc["mqtt_broker"].as<String>();
+                    else if (doc.containsKey("server")) config.mqtt_broker = doc["server"].as<String>();
 
-                if (doc.containsKey("port")) config.mqtt_port = doc["port"].as<int>();
-                else if (doc.containsKey("mqtt_port")) config.mqtt_port = doc["mqtt_port"].as<int>();
+                    if (doc.containsKey("port")) config.mqtt_port = doc["port"].as<int>();
+                    else if (doc.containsKey("mqtt_port")) config.mqtt_port = doc["mqtt_port"].as<int>();
 
-                if (doc.containsKey("apikey")) config.mqtt_user = doc["apikey"].as<String>();
-                else if (doc.containsKey("mqtt_user")) config.mqtt_user = doc["mqtt_user"].as<String>();
-                else if (doc.containsKey("account")) config.mqtt_user = doc["account"].as<String>();
+                    if (doc.containsKey("apikey")) config.mqtt_user = doc["apikey"].as<String>();
+                    else if (doc.containsKey("mqtt_user")) config.mqtt_user = doc["mqtt_user"].as<String>();
+                    else if (doc.containsKey("account")) config.mqtt_user = doc["account"].as<String>();
 
-                if (doc.containsKey("mqtt_pass")) config.mqtt_pass = doc["mqtt_pass"].as<String>();
-                if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();
-                else if (doc.containsKey("device_key")) config.device_key = doc["device_key"].as<String>();
-                if (doc.containsKey("bind_token")) config.bind_token = doc["bind_token"].as<String>();
-                else if (doc.containsKey("token")) config.bind_token = doc["token"].as<String>();
+                    if (doc.containsKey("mqtt_pass")) config.mqtt_pass = doc["mqtt_pass"].as<String>();
+                    if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();
+                    else if (doc.containsKey("device_key")) config.device_key = doc["device_key"].as<String>();
+                    if (doc.containsKey("bind_token")) config.bind_token = doc["bind_token"].as<String>();
+                    else if (doc.containsKey("token")) config.bind_token = doc["token"].as<String>();
+                    if (doc.containsKey("ota_hmac_key")) config.ota_hmac_key = doc["ota_hmac_key"].as<String>();
+                    else if (doc.containsKey("ota_key")) config.ota_hmac_key = doc["ota_key"].as<String>();
+                }
 
                 if (doc.containsKey("startup")) {
                     String st = doc["startup"].as<String>();
@@ -266,21 +271,23 @@ public:
                 if (WiFi.psk().length() > 0) {
                     config.wifi_pass = WiFi.psk();
                 }
-                if (strlen(customMqttServer.getValue()) > 0) {
-                    config.mqtt_broker = customMqttServer.getValue();
-                }
-                if (strlen(customMqttPort.getValue()) > 0) {
-                    int p = atoi(customMqttPort.getValue());
-                    if (p > 0 && p <= 65535) config.mqtt_port = p;
-                }
-                if (strlen(customMqttUser.getValue()) > 0) {
-                    config.mqtt_user = customMqttUser.getValue();
-                }
-                if (strlen(customMqttPass.getValue()) > 0) {
-                    config.mqtt_pass = customMqttPass.getValue();
-                }
-                if (strlen(customBindToken.getValue()) > 0) {
-                    config.bind_token = customBindToken.getValue();
+                if (!isAccountBound()) {
+                    if (strlen(customMqttServer.getValue()) > 0) {
+                        config.mqtt_broker = customMqttServer.getValue();
+                    }
+                    if (strlen(customMqttPort.getValue()) > 0) {
+                        int p = atoi(customMqttPort.getValue());
+                        if (p > 0 && p <= 65535) config.mqtt_port = p;
+                    }
+                    if (strlen(customMqttUser.getValue()) > 0) {
+                        config.mqtt_user = customMqttUser.getValue();
+                    }
+                    if (strlen(customMqttPass.getValue()) > 0) {
+                        config.mqtt_pass = customMqttPass.getValue();
+                    }
+                    if (strlen(customBindToken.getValue()) > 0) {
+                        config.bind_token = customBindToken.getValue();
+                    }
                 }
                 if (strlen(customStartup.getValue()) > 0) {
                     String st = customStartup.getValue();

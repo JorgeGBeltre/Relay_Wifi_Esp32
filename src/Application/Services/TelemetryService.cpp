@@ -77,7 +77,7 @@ void TelemetryService::publishEvent(const std::string& name,
     info["state_version"] = relays_.getStateVersion();
     info["timestamp"] = clock_.nowMs();
 
-    String output;
+    std::string output;
     serializeJson(doc, output);
     connectivity_.transport().publish(topics_.events, output.c_str(), false);
     log_.info("[EVENT] " + name + ": " + description);
@@ -112,7 +112,7 @@ void TelemetryService::publishTimersEvent(const std::string& name,
     info["state_version"] = relays_.getStateVersion();
     info["timestamp"] = clock_.nowMs();
 
-    String output;
+    std::string output;
     serializeJson(doc, output);
     connectivity_.transport().publish(topics_.events, output.c_str(), false);
     log_.info("[EVENT] " + name + ": " + description);
@@ -167,7 +167,7 @@ void TelemetryService::publishCommandAck(const std::string& commandId,
         swObj["switch"] = allStates[i].currentState ? "on" : "off";
     }
 
-    String output;
+    std::string output;
     serializeJson(doc, output);
     connectivity_.transport().publish(topics_.commandsAck, output.c_str(), false);
     log_.info("[ACK] " + commandId + " -> " + status + " (ver=" + std::to_string(relays_.getStateVersion()) + ")");

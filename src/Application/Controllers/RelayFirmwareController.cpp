@@ -61,6 +61,9 @@ void RelayFirmwareController::setup(bool relaysAlreadyInitialized) {
   if (timerScheduler_) {
     timerScheduler_->loadFromStorage();
   }
+  if (configRepo_) {
+    lastCommandSequence_ = configRepo_->loadLastCommandSequence();
+  }
 
   indicator_.show(domain::IndicatorStatus::Disconnected);
 
@@ -381,18 +384,20 @@ void RelayFirmwareController::processCommand(const std::string &rawCmd) {
 
       const char *actionStr = doc["action"] | (doc["command"] | "");
       if (std::strcmp(actionStr, "set_timers") == 0 ||
-          doc["timers"].is<JsonArray>()) {
-        handleTimersPayload(rawCmd);
+          std::strcmp(actionStr, "timers") == 0 ||
+          doc["timers"].is<JsonArray>() ||
+          std::strcmp(actionStr, "set_wifi") == 0 ||
+          std::strcmp(actionStr, "unlink_account") == 0) {
+        log_.warn("[CTRL] Acción de administración rechazada en tópico general de comandos: " +
+                  std::string(actionStr));
+        if (!commandId.empty()) {
+          telemetry_.publishCommandAck(
+              commandId, sequence, "FAILED", "REMOTE_COMMAND", 0U,
+              parsedChannel, false,
+              "Management action not allowed on general command topic");
+        }
         return;
       }
-      if (std::strcmp(actionStr, "set_wifi") == 0) {
-        handleWifiPayload(rawCmd);
-        return;
-      }
-            if (std::strcmp(actionStr, "unlink_account") == 0) {
-                handleUnlinkPayload(rawCmd);
-                return;
-            }
 
       JsonVariantConst payloadVar = doc["payload"];
       JsonObjectConst payloadObj;
@@ -436,13 +441,13 @@ void RelayFirmwareController::processCommand(const std::string &rawCmd) {
         return;
       }
 
-      // 2. Ordenamiento monótono por sequence: jamás permitir que un comando
-      // viejo pise uno más nuevo
+      // 2. Ordenamiento monótono estricto por sequence: jamás permitir que un comando
+      // viejo o repetido pise uno más nuevo
       if (sequence > 0 && lastCommandSequence_ > 0 &&
-          sequence < lastCommandSequence_) {
+          sequence <= lastCommandSequence_) {
         log_.warn("[CTRL] Comando obsoleto rechazado (seq=" +
                   std::to_string(sequence) +
-                  " < last=" + std::to_string(lastCommandSequence_) + ")");
+                  " <= last=" + std::to_string(lastCommandSequence_) + ")");
         telemetry_.publishCommandAck(
             commandId, sequence, "STALE_REJECTED", "REMOTE_COMMAND", 0U,
             parsedChannel, false,
@@ -451,7 +456,7 @@ void RelayFirmwareController::processCommand(const std::string &rawCmd) {
       }
 
       // 3. Si el campo "command" ya trae un comando canónico (ej.
-      // "switch1:off", "startup:on", "pulse:on,500", "sled:on")
+      // "switch1:off", "startup:on", "pulse:on,500", "sled:on", "sync_states")
       if (doc["command"].is<const char *>()) {
         std::string explicitCmd = doc["command"].as<const char *>();
         if (explicitCmd.rfind("switch", 0) == 0 ||
@@ -459,7 +464,8 @@ void RelayFirmwareController::processCommand(const std::string &rawCmd) {
             explicitCmd.rfind("pulse:", 0) == 0 ||
             explicitCmd.rfind("sled:", 0) == 0 || explicitCmd == "all:on" ||
             explicitCmd == "all:off" || explicitCmd == "toggle_all" ||
-            explicitCmd == "reset" || explicitCmd == "status") {
+            explicitCmd == "reset" || explicitCmd == "status" ||
+            explicitCmd == "sync_states") {
           cmd = explicitCmd;
         }
       }
@@ -560,6 +566,9 @@ void RelayFirmwareController::processCommand(const std::string &rawCmd) {
 
   if (sequence > 0) {
     lastCommandSequence_ = sequence;
+    if (configRepo_) {
+      configRepo_->saveLastCommandSequence(sequence);
+    }
   }
 
   auto emitAckIfNeeded = [&](int ackCh, bool reported) {
@@ -846,12 +855,6 @@ void RelayFirmwareController::handleUnlinkPayload(const std::string& payload) {
 
     const char* rawProof = root["unlink_proof"] | (root["unlinkProof"] | (doc["unlink_proof"] | ""));
     const char* rawReqId = root["request_id"] | (root["requestId"] | (doc["request_id"] | ""));
-
-    telemetry_.publishEvent(
-        "DEVICE_UNLINKED",
-        "Dispositivo desvinculado de la cuenta desde la plataforma; restaurando modo Quick Pairing",
-        "off",
-        "ACCOUNT_UNLINK");
 
     if (onAccountUnlinkCb_) {
         onAccountUnlinkCb_(

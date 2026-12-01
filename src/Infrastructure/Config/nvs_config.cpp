@@ -322,3 +322,17 @@ size_t loadTimersNvs(relay::domain::ScheduledTimer* timers, size_t maxCount) {
     preferences.end();
     return safeCount;
 }
+
+bool saveLastCommandSequenceNvs(uint64_t seq) {
+    if (!preferences.begin("relay-config", false)) return false;
+    preferences.putULong64("cmd_seq", seq);
+    preferences.end();
+    return true;
+}
+
+uint64_t loadLastCommandSequenceNvs() {
+    if (!preferences.begin("relay-config", true)) return 0ULL;
+    const uint64_t val = preferences.getULong64("cmd_seq", 0ULL);
+    preferences.end();
+    return val;
+}

@@ -241,18 +241,19 @@ static void executeHotWifiAdoption(const std::string& targetSsid,
         : (!currentCfg.deviceId.empty() ? currentCfg.deviceId.c_str() : "RELAY");
 
     if (WiFi.status() == WL_CONNECTED) {
-        Serial.printf("[WIFI-MQTT5] Conectado con éxito a '%s' (IP: %s). Guardando en NVS...\n",
+        Serial.printf("[WIFI-MQTT5] Conectado con éxito a '%s' (IP: %s). Verificando enlace MQTT...\n",
                       targetSsid.c_str(), WiFi.localIP().toString().c_str());
-        currentCfg.wifiSsid = targetSsid;
-        currentCfg.wifiPass = targetPass;
-        g_configRepo.save(currentCfg);
-        saveLastWifiErrorNvs("");
-        g_wifi.setCredentials(targetSsid, targetPass);
 
         infra::initMQTT(broker, port, devId, apiKey, root_ca_pem, FIRMWARE_VERSION);
-        if (hasValidBrokerCredentials() && infra::connectMQTT()) {
+        const bool mqttOk = !hasValidBrokerCredentials() || infra::connectMQTT();
+        if (mqttOk) {
+            currentCfg.wifiSsid = targetSsid;
+            currentCfg.wifiPass = targetPass;
+            g_configRepo.save(currentCfg);
+            saveLastWifiErrorNvs("");
+            g_wifi.setCredentials(targetSsid, targetPass);
             g_timeProvider.sync();
-            if (g_telemetry) {
+            if (g_telemetry && hasValidBrokerCredentials()) {
                 std::string desc = "Red Wi-Fi actualizada por MQTT5 a '" + targetSsid + "'";
                 if (!requestId.empty()) {
                     desc += " (req=" + requestId + ")";
@@ -260,8 +261,10 @@ static void executeHotWifiAdoption(const std::string& targetSsid,
                 g_telemetry->publishEvent("WIFI_UPDATED", desc);
                 g_telemetry->publishStatus();
             }
+            return;
         }
-        return;
+        Serial.printf("[WIFI-MQTT5] La red '%s' no alcanza el broker MQTT; revirtiendo a '%s'...\n",
+                      targetSsid.c_str(), prevSsid.c_str());
     }
 
     const char* failReason = "timeout";
@@ -518,9 +521,20 @@ void setup() {
             g_pendingWifiAdoption.executeAfterMs = millis() + 250UL;
         });
     controller.setOnAccountUnlinkRequestCallback(
-        [](const std::string& source, const std::string& unlinkProof, const std::string&) {
+        [](const std::string& source, const std::string& unlinkProof, const std::string& requestId) {
             if (verifyUnlinkProof(config.device_key.c_str(), g_activeDeviceId.c_str(), unlinkProof.c_str())) {
-                scheduleFactoryUnlink(source, 200UL);
+                if (g_telemetry && infra::isMQTTConnected()) {
+                    g_telemetry->publishEvent(
+                        "DEVICE_UNLINKED",
+                        "Dispositivo desvinculado de la cuenta desde la plataforma; restaurando modo Quick Pairing",
+                        "off",
+                        "ACCOUNT_UNLINK");
+                    String ackTopic = "devices/" + String(g_activeDeviceId.c_str()) + "/unlink/ack";
+                    String ackPayload = "{\"status\":\"APPLIED\",\"device_id\":\"" + String(g_activeDeviceId.c_str()) +
+                                        "\",\"request_id\":\"" + String(requestId.c_str()) + "\"}";
+                    infra::publishMQTT(ackTopic, ackPayload, 1, false);
+                }
+                scheduleFactoryUnlink(source, 250UL);
             } else {
                 Serial.println("[UNLINK] Solicitud MQTT de desvinculación rechazada: unlink_proof inválido.");
             }
