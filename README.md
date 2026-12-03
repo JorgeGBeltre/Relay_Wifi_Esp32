@@ -753,7 +753,12 @@ cmake --build .
 
 ## Backend Implementation
 
-To use MQTTOTA in your project, you'll need an MQTT/MQTTS/MQTTv5.0 server to manage OTA updates. You can implement your own backend using our reference repository:
+To connect, provision, control, and deliver signed OTA updates to **Relay-Wifi** out of the box, you can deploy the unified full-stack VESIS IoT Platform or implement your own backend using our reference repositories:
+
+**Unified Full-Stack IoT Platform & Embedded MQTT 5.0 Broker (Recommended)**
+- **Backend & Embedded Broker (`IoT.Api`):** [github.com/JorgeGBeltre/IoT.Api](https://github.com/JorgeGBeltre/IoT.Api) — .NET 8 Clean Architecture backend featuring an in-process multi-tenant MQTT 3.1.1 / 5.0 broker (`:1883` / `:8883` TLS), per-device `ApiKey` ACLs, 2-stage provisioning & claiming (`/api/v1/devices/provision` & `/claim`), deterministic command/ACK correlation, UTC timer sync, cryptographic `unlink_proof` revocation, `AES-128-CBC` local LAN `/zeroconf/*` bridging, and signed `HMAC-SHA256` chunked OTA (`ota/<ChipID>`).
+- **Web Console (`IoT.Front`):** [github.com/JorgeGBeltre/IoT.Front](https://github.com/JorgeGBeltre/IoT.Front) — React 18 + TypeScript administration console with Web Bluetooth onboarding, tactile `1..4` channel switch controls, schedules, and OTA campaign management.
+- **Mobile Application (`IoT.App`):** [github.com/JorgeGBeltre/IoT.App](https://github.com/JorgeGBeltre/IoT.App) — Flutter 3 (`Android` / `iOS`) mobile app supporting 2-stage Quick Pairing (`BLE GATT` + `ESP-Touch SmartConfig` + `SoftAP`), real-time SignalR sync, and offline-first `AES-128-CBC` local LAN (`/zeroconf/*`) actuation.
 
 **MQTT/MQTTS/MQTTv5.0 Broker support OTA Updates**
 - **Repository:** [github.com/Ruben890/Mqtt-Broker](https://github.com/Ruben890/Mqtt-Broker)
@@ -785,6 +790,7 @@ To use MQTTOTA in your project, you'll need an MQTT/MQTTS/MQTTv5.0 server to man
 ## Broker Compatibility
 
 Tested with:
+- **[IoT.Api Embedded MQTT 5.0 Broker](https://github.com/JorgeGBeltre/IoT.Api)** (`MQTTnet.Server` `:1883` / `:8883` TLS with per-device `ApiKey` `UserProperty` authentication, topic ACLs, `CONNACK 0x87` `ACCOUNT_UNLINKED:<proof>`, and native `MQTTOTAv5` chunked OTA)
 - [Mosquitto](https://mosquitto.org/) 2.0+ (with MQTT 5.0 enabled)
 - [EMQX](https://www.emqx.com/) 5.0+
 - [HiveMQ Cloud](https://www.hivemq.com/) (MQTT 5.0 plan)
