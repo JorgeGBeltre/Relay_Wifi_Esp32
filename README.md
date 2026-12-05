@@ -63,8 +63,8 @@ The system natively integrates **[ESP32_MQTTv5](https://github.com/JorgeGBeltre/
 | Feature | Description |
 |---|---|
 | **Clean Architecture** | Pure Domain (zero-dependency C++17 entities/interfaces), decoupled Application services, isolated Infrastructure drivers, and unified Presentation composition root |
-| **Native MQTT 5.0** | Powered by `ESP32_MQTTv5` (`v1.0.7`) — TLS encryption (`WiFiClientSecure` pinned to `ISRG Root X1` or provisioned custom Root CA on non-`1883` ports), keep-alive, sessions, properties, and JSON Last Will & Testament (LWT) |
-| **Secure OTA Updates** | Powered by `MQTTOTAv5` (`v1.0.3`) — chunked binary transfers over MQTT 5.0, mandatory `HMAC-SHA256` (`ota.requireSignature(true)`) + SHA-256 hash verification, automatic rollback protection, and non-blocking restarts |
+| **Native MQTT 5.0** | Powered by `ESP32_MQTTv5` (`v1.0.10`) — TLS encryption (`WiFiClientSecure` pinned to `ISRG Root X1` or provisioned custom Root CA on non-`1883` ports), keep-alive, sessions, properties, and JSON Last Will & Testament (LWT) |
+| **Secure OTA Updates** | Powered by `MQTTOTAv5` (`v1.0.6`) — chunked binary transfers over MQTT 5.0, mandatory `HMAC-SHA256` (`ota.requireSignature(true)`) + SHA-256 hash verification, automatic rollback protection, and non-blocking restarts |
 | **Quick Pairing (BLE + SmartConfig)** | Powered by `NimBLE-Arduino` + `ESP-Touch / AirKiss` (`runQuickPairing`) — simultaneous BLE GATT (`VESIS-<DeviceID>`) and Wi-Fi SmartConfig onboarding via mobile app frames or individual GATT characteristics, with hardware self-identification (`Device ID` + persistent CSPRNG UUIDv4 `Device Key` generated via `esp_fill_random`) and account claim tokens (`Bind Token`) |
 | **2-Stage Pairing & SoftAP `VESIS-<ChipID>`** | Stage 1 launches Quick Pairing (`runPairingWorkflow`) on a `5 s` long press; a 2nd `5 s` long press (or initial boot timeout) transitions to the `VESIS-<ChipID>` SoftAP captive portal (`WifiApProvisioningPortal::startPortal`), while a short press exits pairing mode |
 | **Power-On State (`StartupMode`) & Deferred Save** | Immediate `< 20 ms` Offline-First boot restoration (`initWithStartupConfig`) distinguishing true hardware power-on resets (`ESP_RST_POWERON` / `ESP_RST_BROWNOUT` / `ESP_RST_EXT`) from software resets (`RTC_NOINIT` state mask), supporting `Off`, `On`, and `Stay` modes (`setStartupMode`) with `150 ms` deferred NVS writes (`flushDeferredSave`) |
@@ -246,8 +246,8 @@ Default board wiring configured in `src/Infrastructure/Config/BoardConfig.h` and
 
 The project relies on external libraries linked via PlatformIO:
 
-- **[ESP32_MQTTv5](https://github.com/JorgeGBeltre/ESP32_MQTTv5)** (`v1.0.7`): Native MQTT 5.0 client library for ESP32 with dedicated TX/RX buffers, strict packet/property bounds validation (`65535 - 512` RX cap), raw OTA topic coexistence (`setRawExclusiveTopic`), and `CONNACK`/`DISCONNECT` `ReasonString` inspection.
-- **[MQTTOTAv5](https://github.com/JorgeGBeltre/MQTTOTAv5)** (`v1.0.3`): Over-The-Air firmware updater over MQTT 5.0 preserving application Will messages.
+- **[ESP32_MQTTv5](https://github.com/JorgeGBeltre/ESP32_MQTTv5)** (`v1.0.10`): Native MQTT 5.0 client library for ESP32 with dedicated TX/RX buffers, strict packet/property bounds validation (`65535 - 512` RX cap), raw OTA topic coexistence (`setRawExclusiveTopic`), and `CONNACK`/`DISCONNECT` `ReasonString` inspection.
+- **[MQTTOTAv5](https://github.com/JorgeGBeltre/MQTTOTAv5)** (`v1.0.6`): Over-The-Air firmware updater over MQTT 5.0 preserving application Will messages.
 - **[NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino)** (`^1.4.1`): High-performance, lightweight Bluetooth Low Energy stack.
 - **[ArduinoJson](https://arduinojson.org/)** (`^6.21.0`): Efficient JSON serialization and parsing.
 - **[WiFiManager](https://github.com/tzapu/WiFiManager)** (`^2.0.17`): SoftAP web portal for runtime WiFi credentials provisioning.
