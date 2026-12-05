@@ -139,6 +139,29 @@ public:
                     wifiManager.server->send(400, "application/json", "{\"error\":400,\"reason\":\"invalid_ssid\"}");
                     return;
                 }
+                String candidateBroker = "";
+                if (doc.containsKey("serverName")) candidateBroker = doc["serverName"].as<String>();
+                else if (doc.containsKey("mqtt_broker")) candidateBroker = doc["mqtt_broker"].as<String>();
+                else if (doc.containsKey("server")) candidateBroker = doc["server"].as<String>();
+                candidateBroker.trim();
+
+                String candidateUser = "";
+                if (doc.containsKey("apikey")) candidateUser = doc["apikey"].as<String>();
+                else if (doc.containsKey("mqtt_user")) candidateUser = doc["mqtt_user"].as<String>();
+                else if (doc.containsKey("account")) candidateUser = doc["account"].as<String>();
+                candidateUser.trim();
+
+                if (isAccountBound() &&
+                    ((candidateBroker.length() > 0 && !candidateBroker.equalsIgnoreCase(config.mqtt_broker)) ||
+                     (candidateUser.length() > 0 && candidateUser != config.mqtt_user))) {
+                    wifiManager.server->sendHeader("Connection", "close");
+                    wifiManager.server->send(
+                        409,
+                        "application/json",
+                        "{\"error\":409,\"status\":\"ERROR:ACCOUNT_BOUND\",\"reason\":\"account_bound_hold_10s_reset\"}");
+                    return;
+                }
+
                 if (nextSsid.length() > 0) {
                     config.wifi_ssid = nextSsid;
                     if (doc.containsKey("password")) config.wifi_pass = doc["password"].as<String>();
@@ -148,16 +171,12 @@ public:
                 }
 
                 if (!isAccountBound()) {
-                    if (doc.containsKey("serverName")) config.mqtt_broker = doc["serverName"].as<String>();
-                    else if (doc.containsKey("mqtt_broker")) config.mqtt_broker = doc["mqtt_broker"].as<String>();
-                    else if (doc.containsKey("server")) config.mqtt_broker = doc["server"].as<String>();
+                    if (candidateBroker.length() > 0) config.mqtt_broker = candidateBroker;
 
                     if (doc.containsKey("port")) config.mqtt_port = doc["port"].as<int>();
                     else if (doc.containsKey("mqtt_port")) config.mqtt_port = doc["mqtt_port"].as<int>();
 
-                    if (doc.containsKey("apikey")) config.mqtt_user = doc["apikey"].as<String>();
-                    else if (doc.containsKey("mqtt_user")) config.mqtt_user = doc["mqtt_user"].as<String>();
-                    else if (doc.containsKey("account")) config.mqtt_user = doc["account"].as<String>();
+                    if (candidateUser.length() > 0) config.mqtt_user = candidateUser;
 
                     if (doc.containsKey("mqtt_pass")) config.mqtt_pass = doc["mqtt_pass"].as<String>();
                     if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();

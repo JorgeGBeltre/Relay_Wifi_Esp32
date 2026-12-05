@@ -409,7 +409,7 @@ To ensure instantaneous plug-and-play identification by generic mobile apps (nRF
 |---|---|---|---|
 | **Model Number String** | `0x2A24` | `READ` | `"Relay-Wifi ESP32"` |
 | **Serial Number String** | `0x2A25` | `READ` | `<DeviceID>` (e.g. `0000A1B2C3D4`) |
-| **Firmware Revision** | `0x2A26` | `READ` | Firmware version (e.g. `"v0.0.11"`) |
+| **Firmware Revision** | `0x2A26` | `READ` | Firmware version (e.g. `"v0.0.12"`) |
 | **Hardware Revision** | `0x2A27` | `READ` | `"ESP32"` |
 | **Manufacturer Name** | `0x2A29` | `READ` | `"VESIS"` |
 
@@ -499,7 +499,7 @@ For seamless discovery and status tracking by the mobile app:
      "chip_id": "0000A1B2C3D4",
      "device_key": "A1B2C3D4-E5F6-4718-A93A-5A5A5A5A5A5A",
      "mac": "24:6F:28:XX:XX:XX",
-     "version": "v0.0.11",
+     "version": "v0.0.12",
      "config_state": "unconfigured",
      "credential_mode": "wifi",
      "requires_wifi": true,
@@ -581,7 +581,7 @@ Status publication to `status/<ChipID>`:
     "ChipId": "0000A1B2C3D4",
     "MacAddress": "24:6F:28:XX:XX:XX",
     "ChipType": "ESP32-D0WDQ6",
-    "FirmwareVersion": "v0.0.11"
+    "FirmwareVersion": "v0.0.12"
   },
   "Timestamp": "2026-10-10T20:30:00.000Z",
   "Details": {
@@ -684,7 +684,9 @@ The onboard push button on **GPIO 0** provides multi-mode functionality via `Gpi
     - **SSID**: `VESIS-<ChipID>`
     - **Password**: `12345678`
     - **Timeout**: 180 seconds
-    - Users can connect their smartphone or laptop to configure WiFi and MQTT 5.0 credentials, which are persisted to NVS (`relay-config`) via `saveConfig()` before rebooting.
+    - Users can connect their smartphone or laptop to configure WiFi and MQTT 5.0 credentials, which are persisted to NVS (`relay-config`) via `saveConfig()` before rebooting (while `account_bound == true`, attempting to bind a conflicting `mqtt_broker` or `api_key` returns `ERROR:ACCOUNT_BOUND` instead of silently ignoring broker changes).
+- **Physical Hardware Factory Reset (`>= 10,000 ms` continuous hold)**:
+  - Continuing to hold **GPIO 0** (`BUTTON_PIN1`) for 5 additional seconds (`10 s` total continuous hold) safely turns relays `OFF`, clears NVS (`account_bound = false`, fresh CSPRNG `device_key`), blinks the status LED rapidly, waits for button release so `GPIO 0` is `HIGH`, and reboots cleanly into unprovisioned Stage 1 Quick Pairing.
 
 ---
 

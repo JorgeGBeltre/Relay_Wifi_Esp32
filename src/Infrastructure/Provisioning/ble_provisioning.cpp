@@ -133,6 +133,56 @@ static bool isCompleteJsonObject(const std::string& s) {
     return false;
 }
 
+static bool _accountBoundRebindRejected = false;
+
+static bool isConflictingBoundCredential(const String& incomingBroker, const String& incomingUser) {
+    if (!isAccountBound()) {
+        return false;
+    }
+    if (incomingBroker.length() > 0 && !incomingBroker.equalsIgnoreCase(config.mqtt_broker)) {
+        return true;
+    }
+    if (incomingUser.length() > 0 && incomingUser != config.mqtt_user) {
+        return true;
+    }
+    return false;
+}
+
+static void executePhysicalFactoryResetAndReboot(uint8_t buttonPin) {
+    Serial.println("[RESET] Pulsación física continua de 10s confirmada -> borrando NVS y restaurando estado de fábrica...");
+    resetConfig();
+    saveRelayMaskNvs(0x00U);
+    digitalWrite(RelayPin1, LOW);
+#if RELAY_CHANNEL_COUNT >= 2
+    digitalWrite(RelayPin2, LOW);
+#endif
+#if RELAY_CHANNEL_COUNT >= 3
+    digitalWrite(RelayPin3, LOW);
+#endif
+#if RELAY_CHANNEL_COUNT >= 4
+    digitalWrite(RelayPin4, LOW);
+#endif
+
+    pinMode(wifiLed, OUTPUT);
+    for (int i = 0; i < 8; ++i) {
+        digitalWrite(wifiLed, (i % 2 == 0) ? HIGH : LOW);
+        delay(80);
+    }
+
+    // BUTTON_PIN1 es GPIO 0 (strapping pin de arranque en ESP32): esperar liberación antes de reiniciar
+    // para garantizar arranque normal SPI_FAST_FLASH_BOOT en vez de modo ROM UART Download.
+    while (digitalRead(buttonPin) == LOW) {
+        digitalWrite(wifiLed, (millis() / 100UL) % 2 == 0 ? HIGH : LOW);
+        delay(25);
+    }
+    delay(120);
+
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect(true, true);
+    delay(100);
+    ESP.restart();
+}
+
 static bool parseJsonCredentials(const std::string& raw) {
     size_t first = raw.find_first_not_of(" \t\r\n");
     if (first == std::string::npos || raw[first] != '{') return false;
@@ -141,6 +191,28 @@ static bool parseJsonCredentials(const std::string& raw) {
     DeserializationError error = deserializeJson(doc, raw.substr(first));
     if (error) {
         Serial.printf("[BLE] Error parseando trama JSON: %s\n", error.c_str());
+        return false;
+    }
+
+    String candidateBroker = "";
+    if (doc.containsKey("mqtt_broker")) candidateBroker = doc["mqtt_broker"].as<String>();
+    else if (doc.containsKey("broker")) candidateBroker = doc["broker"].as<String>();
+    else if (doc.containsKey("server")) candidateBroker = doc["server"].as<String>();
+    candidateBroker.trim();
+
+    String candidateUser = "";
+    if (doc.containsKey("account")) candidateUser = doc["account"].as<String>();
+    else if (doc.containsKey("user")) candidateUser = doc["user"].as<String>();
+    else if (doc.containsKey("user_id")) candidateUser = doc["user_id"].as<String>();
+    else if (doc.containsKey("account_id")) candidateUser = doc["account_id"].as<String>();
+    else if (doc.containsKey("email")) candidateUser = doc["email"].as<String>();
+    else if (doc.containsKey("mqtt_user")) candidateUser = doc["mqtt_user"].as<String>();
+    else if (doc.containsKey("api_key")) candidateUser = doc["api_key"].as<String>();
+    candidateUser.trim();
+
+    if (isConflictingBoundCredential(candidateBroker, candidateUser)) {
+        _accountBoundRebindRejected = true;
+        Serial.println("[BLE] Rechazado intento de revincular broker/API key en dispositivo vinculado (mantenga presionado el botón 10s para restablecer de fábrica).");
         return false;
     }
 
@@ -245,6 +317,17 @@ static bool parseKeyValueFrame(const std::string& raw) {
 
         if (k == "wifi_ssid" || k == "ssid") { config.wifi_ssid = v.c_str(); matched = true; }
         else if (k == "wifi_pass" || k == "pass" || k == "password") { config.wifi_pass = v.c_str(); matched = true; }
+        else if (isAccountBound()) {
+            if ((k == "mqtt_broker" || k == "broker" || k == "server") && !v.empty() && !String(v.c_str()).equalsIgnoreCase(config.mqtt_broker)) {
+                _accountBoundRebindRejected = true;
+                return false;
+            }
+            if ((k == "account" || k == "user" || k == "user_id" || k == "account_id" || k == "email" || k == "mqtt_user" || k == "api_key") &&
+                !v.empty() && String(v.c_str()) != config.mqtt_user) {
+                _accountBoundRebindRejected = true;
+                return false;
+            }
+        }
         else if (!isAccountBound()) {
             if (k == "mqtt_broker" || k == "broker" || k == "server") { config.mqtt_broker = v.c_str(); matched = true; }
             else if (k == "mqtt_port" || k == "port") { config.mqtt_port = atoi(v.c_str()); matched = true; }
@@ -296,11 +379,15 @@ public:
         c->setValue(_isSecret ? "" : _target->c_str());
     }
     void onWrite(NimBLECharacteristic* c) override {
+        std::string val = c->getValue();
         if (isAccountBound() && !_allowWhenBound) {
+            if (!val.empty() && ((_target == &config.mqtt_broker && !String(val.c_str()).equalsIgnoreCase(config.mqtt_broker)) ||
+                                 (_target == &config.mqtt_user && String(val.c_str()) != config.mqtt_user))) {
+                _accountBoundRebindRejected = true;
+            }
             c->setValue("");
             return;
         }
-        std::string val = c->getValue();
         *_target = val.c_str();
         if (!_isSecret) {
             c->setValue(val);
@@ -385,7 +472,14 @@ public:
     void onWrite(NimBLECharacteristic* c) override {
         std::string val = c->getValue();
         if (!val.empty() && val != "1" && val != "SAVE") {
+            _accountBoundRebindRejected = false;
             parseFrame(val);
+        }
+        if (_accountBoundRebindRejected) {
+            _accountBoundRebindRejected = false;
+            c->setValue("ERROR:ACCOUNT_BOUND");
+            c->notify();
+            return;
         }
         if (config.wifi_ssid.length() == 0 || config.wifi_ssid.length() > 32) {
             c->setValue("ERROR:INVALID_SSID");
@@ -437,6 +531,7 @@ public:
             _rxFrameBuffer.clear();
         }
 
+        _accountBoundRebindRejected = false;
         if (parseFrame(val)) {
             if (config.wifi_ssid.length() == 0 || config.wifi_ssid.length() > 32) {
                 c->setValue("{\"ack\":\"error\",\"status\":\"ERROR:INVALID_SSID\",\"reason\":\"invalid_ssid\"}");
@@ -447,6 +542,10 @@ public:
             c->setValue("{\"ack\":\"received\",\"stage\":\"connecting_wifi\"}");
             c->notify();
             _pendingBleVerify = true;
+        } else if (_accountBoundRebindRejected) {
+            _accountBoundRebindRejected = false;
+            c->setValue("{\"ack\":\"error\",\"status\":\"ERROR:ACCOUNT_BOUND\",\"reason\":\"account_bound_hold_10s_reset\"}");
+            c->notify();
         } else {
             Serial.println("[BLE] Error: Trama de aprovisionamiento inválida.");
             c->setValue("{\"ack\":\"error\",\"status\":\"ERROR:INVALID_FRAME\",\"reason\":\"invalid_frame\"}");
@@ -522,6 +621,7 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
 
     _configSaved = false;
     _pendingBleVerify = false;
+    _accountBoundRebindRejected = false;
     _bleStopping = false;
     _bleWifiDiscReason = 0;
     _bleWifiAuthFailures = 0;
@@ -659,10 +759,19 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
     Serial.printf("[BLE] Publicitando como '%s' (stateByte=0x%02X, devCode=0x01, flags=0x%02X) + SmartConfig activo durante %lu ms\n",
                   advName.c_str(), (unsigned)advState, (unsigned)advFlags, timeoutMs);
 
-    // Esperar a que el usuario suelte el botón de la 1ª pulsación larga antes de evaluar nuevos eventos
+    // Esperar a que el usuario suelte el botón de la 1ª pulsación larga (5s);
+    // si continúa presionándolo 5s adicionales (10s continuos en total), ejecutar Factory Reset físico.
     if (button) {
         unsigned long releaseWaitStart = millis();
-        while (digitalRead(button->getPin()) == LOW && (millis() - releaseWaitStart) < 3000) {
+        while (digitalRead(button->getPin()) == LOW) {
+            if ((millis() - releaseWaitStart) >= BUTTON_FACTORY_RESET_EXTRA_MS) {
+                _bleStopping = true;
+                WiFi.removeEvent(evId);
+                WiFi.stopSmartConfig();
+                adv->stop();
+                NimBLEDevice::deinit(true);
+                executePhysicalFactoryResetAndReboot(button->getPin());
+            }
             if (indicator) indicator->update();
             if (offlineTickCb) offlineTickCb(false);
             delay(20);
@@ -856,6 +965,16 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
         if (button) {
             auto ev = button->update();
             if (ev == relay::domain::ButtonEvent::LongPress) {
+                unsigned long extraHoldStart = millis();
+                while (digitalRead(button->getPin()) == LOW) {
+                    if ((millis() - extraHoldStart) >= BUTTON_FACTORY_RESET_EXTRA_MS) {
+                        cleanupBleOnly();
+                        executePhysicalFactoryResetAndReboot(button->getPin());
+                    }
+                    if (indicator) indicator->update();
+                    if (offlineTickCb) offlineTickCb(false);
+                    delay(20);
+                }
                 Serial.println("[PAIRING] 2ª pulsación larga (5s) -> Conmutando a SoftAP Compatible (VESIS-<ChipID>)...");
                 cleanupBleOnly();
                 return QuickPairingResult::SwitchToSoftAp;

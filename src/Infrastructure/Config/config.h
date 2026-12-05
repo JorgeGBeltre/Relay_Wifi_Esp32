@@ -50,8 +50,9 @@ constexpr const char* RELAY_MODEL_NAME =
     (RELAY_CHANNEL_COUNT == 4) ? "Relay-Wifi-4CH" :
     (RELAY_CHANNEL_COUNT == 3) ? "Relay-Wifi-3CH" :
     (RELAY_CHANNEL_COUNT == 2) ? "Relay-Wifi-2CH" : "Relay-Wifi";
-constexpr uint8_t DEBOUNCE_TIME = 50;             // 2 ticks * 25 ms = 50 ms
-constexpr uint16_t BUTTON_LONG_PRESS_TIME = 5000; // 200 ticks * 25 ms = 5000 ms
+constexpr uint8_t DEBOUNCE_TIME = 50;                     // 2 ticks * 25 ms = 50 ms
+constexpr uint16_t BUTTON_LONG_PRESS_TIME = 5000;         // 200 ticks * 25 ms = 5000 ms (Quick Pairing / SoftAP)
+constexpr uint16_t BUTTON_FACTORY_RESET_EXTRA_MS = 5000;  // +5000 ms continuos (10 s totales) = Factory Reset físico
 
 constexpr unsigned long STATUS_PUBLISH_INTERVAL = 3600000;
 constexpr unsigned long TIME_SYNC_INTERVAL = 3600000;
@@ -59,6 +60,6 @@ constexpr int FAST_BLINK_INTERVAL = 100;
 constexpr int SLOW_BLINK_INTERVAL = 400;
 
 constexpr uint16_t LAN_HTTP_PORT = 8081;
-constexpr const char* FIRMWARE_VERSION = "v0.0.11";
+constexpr const char* FIRMWARE_VERSION = "v0.0.12";
 
 #endif
