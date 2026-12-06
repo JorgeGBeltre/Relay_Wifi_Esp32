@@ -281,7 +281,10 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
   const bool isPublicReadUri =
       std::strcmp(uri, "/zeroconf/info") == 0 ||
       std::strcmp(uri, "/zeroconf/signal_strength") == 0;
-  if (isAccountBound() && !isEncrypted && !isPublicReadUri) {
+  // /zeroconf/unlink valida criptográficamente SHA-256(device_key + ":UNLINK:" + chip_id)
+  const bool isSelfAuthenticatedUnlink =
+      std::strcmp(uri, "/zeroconf/unlink") == 0;
+  if (isAccountBound() && !isEncrypted && !isPublicReadUri && !isSelfAuthenticatedUnlink) {
     writeError(401);
     return;
   }
@@ -591,7 +594,10 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
       devCfg.wifiSsid = ssid;
       devCfg.wifiPass = dataObj["password"] | (dataObj["wifi_pass"] | "");
     }
-    if (!bound) {
+    // Si !bound o si el propietario ya autenticó la trama con AES-128-CBC + HMAC-SHA256 (isEncrypted),
+    // permitir actualizar broker/puerto/API key para soportar migración de IP del servidor en LAN.
+    const bool ownerAuthorized = !bound || isEncrypted;
+    if (ownerAuthorized) {
       if (const char *brk = dataObj["mqtt_broker"] |
                             (dataObj["serverName"] | dataObj["server"])) {
         if (std::strlen(brk) > 0)
@@ -610,22 +616,19 @@ void LanZeroconfServer::dispatchZeroconf(const char *uri, const String &rawBody,
       if (const char *mp = dataObj["mqtt_pass"]) {
         devCfg.mqttPass = mp;
       }
-      if (const char *dk = dataObj["devicekey"] | dataObj["device_key"]) {
-        if (std::strlen(dk) > 0)
-          devCfg.deviceKey = dk;
+      if (!bound) {
+        if (const char *dk = dataObj["devicekey"] | dataObj["device_key"]) {
+          if (std::strlen(dk) > 0)
+            devCfg.deviceKey = dk;
+        }
       }
       if (const char *tok = dataObj["bind_token"] | dataObj["token"]) {
-        devCfg.bindToken = tok;
+        if (std::strlen(tok) > 0)
+          devCfg.bindToken = tok;
       }
       if (const char *ohk = dataObj["ota_hmac_key"] | dataObj["ota_key"]) {
         if (std::strlen(ohk) > 0)
           devCfg.otaHmacKey = ohk;
-      }
-    } else if (dataObj.containsKey("mqtt_port") || dataObj.containsKey("port")) {
-      int p = dataObj["mqtt_port"] | (dataObj["port"] | 0);
-      if (p == 1883) {
-        writeError(403);
-        return;
       }
     }
     configRepo_.save(devCfg);

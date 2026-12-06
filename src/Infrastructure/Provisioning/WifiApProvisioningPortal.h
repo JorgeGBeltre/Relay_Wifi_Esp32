@@ -151,7 +151,20 @@ public:
                 else if (doc.containsKey("account")) candidateUser = doc["account"].as<String>();
                 candidateUser.trim();
 
-                if (isAccountBound() &&
+                String candidateDeviceKey = "";
+                if (doc.containsKey("devicekey")) candidateDeviceKey = doc["devicekey"].as<String>();
+                else if (doc.containsKey("device_key")) candidateDeviceKey = doc["device_key"].as<String>();
+                candidateDeviceKey.trim();
+
+                String candidateBindToken = "";
+                if (doc.containsKey("bind_token")) candidateBindToken = doc["bind_token"].as<String>();
+                else if (doc.containsKey("token")) candidateBindToken = doc["token"].as<String>();
+                candidateBindToken.trim();
+
+                const bool ownerAuthorized = !isAccountBound() ||
+                                             verifyOwnerRebindProof(candidateDeviceKey.c_str(), candidateBindToken.c_str());
+
+                if (!ownerAuthorized &&
                     ((candidateBroker.length() > 0 && !candidateBroker.equalsIgnoreCase(config.mqtt_broker)) ||
                      (candidateUser.length() > 0 && candidateUser != config.mqtt_user))) {
                     wifiManager.server->sendHeader("Connection", "close");
@@ -170,7 +183,7 @@ public:
                     else config.wifi_pass = "";
                 }
 
-                if (!isAccountBound()) {
+                if (ownerAuthorized) {
                     if (candidateBroker.length() > 0) config.mqtt_broker = candidateBroker;
 
                     if (doc.containsKey("port")) config.mqtt_port = doc["port"].as<int>();
@@ -179,10 +192,8 @@ public:
                     if (candidateUser.length() > 0) config.mqtt_user = candidateUser;
 
                     if (doc.containsKey("mqtt_pass")) config.mqtt_pass = doc["mqtt_pass"].as<String>();
-                    if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();
-                    else if (doc.containsKey("device_key")) config.device_key = doc["device_key"].as<String>();
-                    if (doc.containsKey("bind_token")) config.bind_token = doc["bind_token"].as<String>();
-                    else if (doc.containsKey("token")) config.bind_token = doc["token"].as<String>();
+                    if (candidateDeviceKey.length() > 0) config.device_key = candidateDeviceKey;
+                    if (candidateBindToken.length() > 0) config.bind_token = candidateBindToken;
                     if (doc.containsKey("ota_hmac_key")) config.ota_hmac_key = doc["ota_hmac_key"].as<String>();
                     else if (doc.containsKey("ota_key")) config.ota_hmac_key = doc["ota_key"].as<String>();
                 }
@@ -249,6 +260,10 @@ public:
         const unsigned long timeoutMs = timeoutSec * 1000UL;
         bool cancelledByButton = false;
 
+        uint8_t rapidClickCount = 0;
+        unsigned long firstRapidClickMs = 0;
+        unsigned long lastRapidClickMs = 0;
+
         while ((millis() - startMs) < timeoutMs) {
             if (indicator) {
                 indicator->update();
@@ -259,11 +274,41 @@ public:
             }
 
             // En modo SoftAP:
-            // - Pulsación corta: conmuta el relé localmente (Offline-First) manteniendo el portal activo
+            // - Pulsación corta: conmuta el relé localmente (Offline-First) manteniendo el portal activo;
+            //   5 pulsaciones cortas rápidas restablecen credenciales de fábrica.
             // - Pulsación larga (5s): sale del portal SoftAP (retornando a BLE Quick Pairing o modo normal)
             if (button) {
                 auto ev = button->update();
                 if (ev == domain::ButtonEvent::ShortPress) {
+                    const unsigned long clickNow = millis();
+                    if (rapidClickCount > 0 &&
+                        (clickNow - lastRapidClickMs) <= BUTTON_RAPID_RESET_GAP_MS &&
+                        (clickNow - firstRapidClickMs) <= BUTTON_RAPID_RESET_WINDOW_MS) {
+                        ++rapidClickCount;
+                    } else {
+                        rapidClickCount = 1;
+                        firstRapidClickMs = clickNow;
+                    }
+                    lastRapidClickMs = clickNow;
+                    if (rapidClickCount >= BUTTON_RAPID_RESET_CLICKS) {
+                        Serial.println("[PROVISION] 5 pulsaciones rápidas en SoftAP -> borrando credenciales y reiniciando en Quick Pairing...");
+                        wifiManager.stopConfigPortal();
+                        resetConfig();
+                        saveRelayMaskNvs(0x00U);
+                        digitalWrite(RelayPin1, LOW);
+                        pinMode(wifiLed, OUTPUT);
+                        for (int i = 0; i < 8; ++i) {
+                            digitalWrite(wifiLed, (i % 2 == 0) ? HIGH : LOW);
+                            delay(80);
+                        }
+                        while (digitalRead(button->getPin()) == LOW) {
+                            delay(25);
+                        }
+                        WiFi.mode(WIFI_STA);
+                        WiFi.disconnect(true, true);
+                        delay(100);
+                        ESP.restart();
+                    }
                     Serial.println("[PROVISION] Pulsación corta en SoftAP -> Conmutando relé localmente (SoftAP continúa activo).");
                     if (offlineTickCb) {
                         offlineTickCb(true);

@@ -684,9 +684,9 @@ The onboard push button on **GPIO 0** provides multi-mode functionality via `Gpi
     - **SSID**: `VESIS-<ChipID>`
     - **Password**: `12345678`
     - **Timeout**: 180 seconds
-    - Users can connect their smartphone or laptop to configure WiFi and MQTT 5.0 credentials, which are persisted to NVS (`relay-config`) via `saveConfig()` before rebooting (while `account_bound == true`, attempting to bind a conflicting `mqtt_broker` or `api_key` returns `ERROR:ACCOUNT_BOUND` instead of silently ignoring broker changes).
-- **Physical Hardware Factory Reset (`>= 10,000 ms` continuous hold)**:
-  - Continuing to hold **GPIO 0** (`BUTTON_PIN1`) for 5 additional seconds (`10 s` total continuous hold) safely turns relays `OFF`, clears NVS (`account_bound = false`, fresh CSPRNG `device_key`), blinks the status LED rapidly, waits for button release so `GPIO 0` is `HIGH`, and reboots cleanly into unprovisioned Stage 1 Quick Pairing.
+    - Users can connect their smartphone or laptop to configure WiFi and MQTT 5.0 credentials, which are persisted to NVS (`relay-config`) via `saveConfig()` before rebooting (while `account_bound == true`, broker/API-key migration is permitted when the request proves account ownership via constant-time matching `device_key` / `bind_token`, and rejected with `ERROR:ACCOUNT_BOUND` otherwise).
+- **Physical Hardware Factory Reset (`5` rapid short presses within `<= 3.2 s` or `>= 10,000 ms` continuous hold)**:
+  - Pressing **GPIO 0** (`BUTTON_PIN1`) **5 times rapidly** (`<= 650 ms` between clicks) or holding it continuously for **10 seconds** (`5 s` pairing entry + `5 s` extra hold) safely turns relays `OFF`, clears NVS (`account_bound = false`, fresh CSPRNG `device_key`), blinks the status LED rapidly, waits for button release so `GPIO 0` is `HIGH`, and reboots cleanly into unprovisioned Stage 1 Quick Pairing.
 
 ---
 

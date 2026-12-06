@@ -29,6 +29,7 @@ public:
     };
 
     using ApTriggerCallback = std::function<void()>;
+    using FactoryResetCallback = std::function<void()>;
     using StateChangedNotifyCallback = std::function<void()>;
     using WifiChangeRequestCallback = std::function<void(const std::string& ssid, const std::string& password, const std::string& requestId)>;
     using AccountUnlinkRequestCallback = std::function<void(const std::string& source, const std::string& unlinkProof, const std::string& requestId)>;
@@ -51,9 +52,11 @@ public:
     void setOnLocalStateChangeCallback(StateChangedNotifyCallback cb) { onStateChangeCb_ = std::move(cb); }
     void setOnWifiChangeRequestCallback(WifiChangeRequestCallback cb) { onWifiChangeRequestCb_ = std::move(cb); }
     void setOnAccountUnlinkRequestCallback(AccountUnlinkRequestCallback cb) { onAccountUnlinkCb_ = std::move(cb); }
+    void setOnFactoryResetRequestCallback(FactoryResetCallback cb) { onFactoryResetCb_ = std::move(cb); }
 
     void setup(bool relaysAlreadyInitialized = false);
     void tick();
+    void notifyRuntimeTransportReloaded();
 
     void onMqttConnected();
     void handleIncomingMessage(const std::string& topic, const std::string& payload);
@@ -75,6 +78,9 @@ private:
     };
 
     static constexpr size_t CMD_DEDUP_CAPACITY = 16;
+    static constexpr uint8_t RAPID_RESET_CLICK_TARGET = 5;
+    static constexpr unsigned long RAPID_RESET_MAX_GAP_MS = 650;
+    static constexpr unsigned long RAPID_RESET_WINDOW_MS = 3200;
 
     bool findProcessedCommand(const std::string& commandId, ProcessedCommandEntry& outEntry) const;
     void recordProcessedCommand(const std::string& commandId,
@@ -105,9 +111,14 @@ private:
     StateChangedNotifyCallback     onStateChangeCb_;
     WifiChangeRequestCallback      onWifiChangeRequestCb_;
     AccountUnlinkRequestCallback   onAccountUnlinkCb_;
+    FactoryResetCallback           onFactoryResetCb_;
 
     std::vector<ButtonBinding>     buttons_;
     State                          state_ = State::Connecting;
+    bool                           mqttSubscriptionsActive_ = false;
+    uint8_t                        rapidShortPressCount_ = 0;
+    unsigned long                  firstRapidShortPressMs_ = 0;
+    unsigned long                  lastRapidShortPressMs_ = 0;
 
     unsigned long                  lastStatusPublishMs_ = 0;
     unsigned long                  lastTimeSyncMs_ = 0;

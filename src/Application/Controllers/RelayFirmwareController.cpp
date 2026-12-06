@@ -66,6 +66,7 @@ void RelayFirmwareController::setup(bool relaysAlreadyInitialized) {
   }
 
   indicator_.show(domain::IndicatorStatus::Disconnected);
+  mqttSubscriptionsActive_ = false;
 
   connectivity_.transport().onMessage(
       [this](const std::string &topic, const std::string &payload) {
@@ -75,10 +76,28 @@ void RelayFirmwareController::setup(bool relaysAlreadyInitialized) {
   connectivity_.transport().onConnect([this]() { this->onMqttConnected(); });
 
   if (connectivity_.connect()) {
+    if (!mqttSubscriptionsActive_ && connectivity_.transport().isConnected()) {
+      onMqttConnected();
+    }
     state_ = State::Operational;
     indicator_.show(domain::IndicatorStatus::Operational);
     log_.info("[CTRL] Sistema OPERACIONAL");
   } else {
+    state_ = State::Connecting;
+    updateIndicatorForConnectivity();
+  }
+}
+
+void RelayFirmwareController::notifyRuntimeTransportReloaded() {
+  if (connectivity_.isOnline()) {
+    if (!mqttSubscriptionsActive_) {
+      onMqttConnected();
+    }
+    state_ = State::Operational;
+    indicator_.show(domain::IndicatorStatus::Operational);
+    log_.info("[CTRL] Transporte recargado en caliente -> OPERACIONAL");
+  } else {
+    mqttSubscriptionsActive_ = false;
     state_ = State::Connecting;
     updateIndicatorForConnectivity();
   }
@@ -104,6 +123,7 @@ void RelayFirmwareController::onMqttConnected() {
     connectivity_.transport().subscribe(topics_.relay(r.topic, "/command"));
   }
 
+  mqttSubscriptionsActive_ = true;
   relays_.setInitialSyncCompleted(true);
   telemetry_.publishStatus();
   telemetry_.publishEvent("MQTT_CONNECTED", "Conexión MQTT establecida", "",
@@ -197,6 +217,9 @@ void RelayFirmwareController::tick() {
         (now - lastConnectAttemptMs_) >= RECONNECT_BACKOFF_MS) {
       lastConnectAttemptMs_ = now;
       if (connectivity_.ensureConnected()) {
+        if (!mqttSubscriptionsActive_ && connectivity_.transport().isConnected()) {
+          onMqttConnected();
+        }
         state_ = State::Operational;
         indicator_.show(domain::IndicatorStatus::Operational);
         log_.info("[CTRL] Estado -> OPERATIONAL");
@@ -205,6 +228,7 @@ void RelayFirmwareController::tick() {
   } else if (state_ == State::Operational) {
     if (!connectivity_.isOnline()) {
       log_.info("[CTRL] Enlace perdido; equipo vinculado a cuenta -> conservando credenciales y reintentando reconexión...");
+      mqttSubscriptionsActive_ = false;
       updateIndicatorForConnectivity();
       state_ = State::Connecting;
       lastConnectAttemptMs_ = now;
@@ -229,6 +253,25 @@ void RelayFirmwareController::handleButtonEvents() {
     auto ev = btn.handler->update();
 
     if (ev == domain::ButtonEvent::ShortPress) {
+      if (&btn == &buttons_.front()) {
+        if (rapidShortPressCount_ > 0 &&
+            (now - lastRapidShortPressMs_) <= RAPID_RESET_MAX_GAP_MS &&
+            (now - firstRapidShortPressMs_) <= RAPID_RESET_WINDOW_MS) {
+          ++rapidShortPressCount_;
+        } else {
+          rapidShortPressCount_ = 1;
+          firstRapidShortPressMs_ = now;
+        }
+        lastRapidShortPressMs_ = now;
+
+        if (rapidShortPressCount_ >= RAPID_RESET_CLICK_TARGET && onFactoryResetCb_) {
+          rapidShortPressCount_ = 0;
+          log_.info("[BUTTON] Secuencia rápida de 5 pulsaciones detectada -> borrando credenciales y restaurando modo Quick Pairing");
+          onFactoryResetCb_();
+          return;
+        }
+      }
+
       log_.info("[BUTTON] Pulsación corta detectada para " +
                 btn.targetDeviceId);
       relays_.toggle(btn.targetDeviceId, now, "PHYSICAL_BUTTON");

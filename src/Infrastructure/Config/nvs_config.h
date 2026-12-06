@@ -37,6 +37,7 @@ bool hasValidBrokerCredentials();
 const char* resolveDeviceConfigState(bool wifiConnected, bool mqttConnected);
 void computeUnlinkProofHex(const char* deviceKey, const char* chipId, char outHex[33]);
 bool verifyUnlinkProof(const char* deviceKey, const char* chipId, const char* providedHex);
+bool verifyOwnerRebindProof(const char* candidateDeviceKey, const char* candidateBindToken);
 void saveConfig();
 void loadConfig();
 void resetConfig();

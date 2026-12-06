@@ -117,6 +117,35 @@ bool verifyUnlinkProof(const char* deviceKey, const char* chipId, const char* pr
     return diff == 0;
 }
 
+static bool constantTimeSecretEquals(const char* candidate, const char* expected, size_t minLen) {
+    if (!candidate || !expected) {
+        return false;
+    }
+    const size_t candLen = std::strlen(candidate);
+    const size_t expLen = std::strlen(expected);
+    if (expLen < minLen || candLen != expLen) {
+        return false;
+    }
+    uint8_t diff = 0;
+    for (size_t i = 0; i < expLen; ++i) {
+        diff |= static_cast<uint8_t>(candidate[i] ^ expected[i]);
+    }
+    return diff == 0;
+}
+
+bool verifyOwnerRebindProof(const char* candidateDeviceKey, const char* candidateBindToken) {
+    if (!isAccountBound()) {
+        return true;
+    }
+    if (constantTimeSecretEquals(candidateDeviceKey, config.device_key.c_str(), 16U)) {
+        return true;
+    }
+    if (constantTimeSecretEquals(candidateBindToken, config.bind_token.c_str(), 8U)) {
+        return true;
+    }
+    return false;
+}
+
 const char* resolveDeviceConfigState(bool wifiConnected, bool mqttConnected) {
     if (!hasValidWifiCredentials()) {
         return "unconfigured";

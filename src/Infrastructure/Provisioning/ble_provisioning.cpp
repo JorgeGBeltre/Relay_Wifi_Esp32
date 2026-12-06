@@ -210,9 +210,25 @@ static bool parseJsonCredentials(const std::string& raw) {
     else if (doc.containsKey("api_key")) candidateUser = doc["api_key"].as<String>();
     candidateUser.trim();
 
-    if (isConflictingBoundCredential(candidateBroker, candidateUser)) {
+    String candidateDeviceKey = "";
+    if (doc.containsKey("device_key")) candidateDeviceKey = doc["device_key"].as<String>();
+    else if (doc.containsKey("devicekey")) candidateDeviceKey = doc["devicekey"].as<String>();
+    else if (doc.containsKey("apikey")) candidateDeviceKey = doc["apikey"].as<String>();
+    candidateDeviceKey.trim();
+
+    String candidateBindToken = "";
+    if (doc.containsKey("bind_token")) candidateBindToken = doc["bind_token"].as<String>();
+    else if (doc.containsKey("token")) candidateBindToken = doc["token"].as<String>();
+    else if (doc.containsKey("claim_token")) candidateBindToken = doc["claim_token"].as<String>();
+    else if (doc.containsKey("account_token")) candidateBindToken = doc["account_token"].as<String>();
+    candidateBindToken.trim();
+
+    const bool ownerAuthorized = !isAccountBound() ||
+                                 verifyOwnerRebindProof(candidateDeviceKey.c_str(), candidateBindToken.c_str());
+
+    if (!ownerAuthorized && isConflictingBoundCredential(candidateBroker, candidateUser)) {
         _accountBoundRebindRejected = true;
-        Serial.println("[BLE] Rechazado intento de revincular broker/API key en dispositivo vinculado (mantenga presionado el botón 10s para restablecer de fábrica).");
+        Serial.println("[BLE] Rechazado intento de revincular broker/API key sin prueba criptográfica de propietario (pulse 5 veces rápido o mantenga 10s para restablecer de fábrica).");
         return false;
     }
 
@@ -227,7 +243,7 @@ static bool parseJsonCredentials(const std::string& raw) {
         else if (doc.containsKey("password")) config.wifi_pass = doc["password"].as<String>();
     }
 
-    if (!isAccountBound()) {
+    if (ownerAuthorized) {
         if (doc.containsKey("mqtt_broker")) config.mqtt_broker = doc["mqtt_broker"].as<String>();
         else if (doc.containsKey("broker")) config.mqtt_broker = doc["broker"].as<String>();
         else if (doc.containsKey("server")) config.mqtt_broker = doc["server"].as<String>();
@@ -250,14 +266,8 @@ static bool parseJsonCredentials(const std::string& raw) {
         else if (doc.containsKey("id")) config.device_id = doc["id"].as<String>();
         else if (doc.containsKey("deviceid")) config.device_id = doc["deviceid"].as<String>();
 
-        if (doc.containsKey("device_key")) config.device_key = doc["device_key"].as<String>();
-        else if (doc.containsKey("devicekey")) config.device_key = doc["devicekey"].as<String>();
-        else if (doc.containsKey("apikey")) config.device_key = doc["apikey"].as<String>();
-
-        if (doc.containsKey("bind_token")) config.bind_token = doc["bind_token"].as<String>();
-        else if (doc.containsKey("token")) config.bind_token = doc["token"].as<String>();
-        else if (doc.containsKey("claim_token")) config.bind_token = doc["claim_token"].as<String>();
-        else if (doc.containsKey("account_token")) config.bind_token = doc["account_token"].as<String>();
+        if (candidateDeviceKey.length() > 0) config.device_key = candidateDeviceKey;
+        if (candidateBindToken.length() > 0) config.bind_token = candidateBindToken;
 
         if (doc.containsKey("ota_hmac_key")) config.ota_hmac_key = doc["ota_hmac_key"].as<String>();
         else if (doc.containsKey("ota_key")) config.ota_hmac_key = doc["ota_key"].as<String>();
@@ -303,6 +313,25 @@ static bool parseKeyValueFrame(const std::string& raw) {
         if (c == '&' || c == '\n' || c == '\r') c = ';';
     }
 
+    std::string candidateDevKey;
+    std::string candidateBindTok;
+    {
+        std::stringstream preScan(cur);
+        std::string preTok;
+        while (std::getline(preScan, preTok, ';')) {
+            size_t sep = preTok.find('=');
+            if (sep == std::string::npos) sep = preTok.find(':');
+            if (sep == std::string::npos) continue;
+            std::string pk = trim(preTok.substr(0, sep));
+            std::string pv = trim(preTok.substr(sep + 1));
+            for (char& ch : pk) ch = tolower((unsigned char)ch);
+            if (pk == "device_key" || pk == "devicekey" || pk == "apikey") candidateDevKey = pv;
+            else if (pk == "bind_token" || pk == "token" || pk == "claim_token" || pk == "account_token") candidateBindTok = pv;
+        }
+    }
+    const bool ownerAuthorized = !isAccountBound() ||
+                                 verifyOwnerRebindProof(candidateDevKey.c_str(), candidateBindTok.c_str());
+
     std::stringstream ss(cur);
     std::string token;
     while (std::getline(ss, token, ';')) {
@@ -317,7 +346,7 @@ static bool parseKeyValueFrame(const std::string& raw) {
 
         if (k == "wifi_ssid" || k == "ssid") { config.wifi_ssid = v.c_str(); matched = true; }
         else if (k == "wifi_pass" || k == "pass" || k == "password") { config.wifi_pass = v.c_str(); matched = true; }
-        else if (isAccountBound()) {
+        else if (!ownerAuthorized) {
             if ((k == "mqtt_broker" || k == "broker" || k == "server") && !v.empty() && !String(v.c_str()).equalsIgnoreCase(config.mqtt_broker)) {
                 _accountBoundRebindRejected = true;
                 return false;
@@ -328,14 +357,14 @@ static bool parseKeyValueFrame(const std::string& raw) {
                 return false;
             }
         }
-        else if (!isAccountBound()) {
+        else {
             if (k == "mqtt_broker" || k == "broker" || k == "server") { config.mqtt_broker = v.c_str(); matched = true; }
             else if (k == "mqtt_port" || k == "port") { config.mqtt_port = atoi(v.c_str()); matched = true; }
             else if (k == "account" || k == "user" || k == "user_id" || k == "account_id" || k == "email" || k == "mqtt_user" || k == "api_key") { config.mqtt_user = v.c_str(); matched = true; }
             else if (k == "mqtt_pass" || k == "pass_mqtt") { config.mqtt_pass = v.c_str(); matched = true; }
             else if (k == "device_id" || k == "id" || k == "deviceid") { config.device_id = v.c_str(); matched = true; }
-            else if (k == "device_key" || k == "devicekey" || k == "apikey") { config.device_key = v.c_str(); matched = true; }
-            else if (k == "bind_token" || k == "token" || k == "claim_token" || k == "account_token") { config.bind_token = v.c_str(); matched = true; }
+            else if ((k == "device_key" || k == "devicekey" || k == "apikey") && !v.empty()) { config.device_key = v.c_str(); matched = true; }
+            else if ((k == "bind_token" || k == "token" || k == "claim_token" || k == "account_token") && !v.empty()) { config.bind_token = v.c_str(); matched = true; }
             else if (k == "ota_hmac_key" || k == "ota_key") { config.ota_hmac_key = v.c_str(); matched = true; }
         }
     }
@@ -797,11 +826,35 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
         NimBLEDevice::deinit(true);
     };
 
+    uint8_t rapidClickCount = 0;
+    unsigned long firstRapidClickMs = 0;
+    unsigned long lastRapidClickMs = 0;
+
+    auto recordShortClickAndCheckReset = [&](uint8_t pin) {
+        const unsigned long clickNow = millis();
+        if (rapidClickCount > 0 &&
+            (clickNow - lastRapidClickMs) <= BUTTON_RAPID_RESET_GAP_MS &&
+            (clickNow - firstRapidClickMs) <= BUTTON_RAPID_RESET_WINDOW_MS) {
+            ++rapidClickCount;
+        } else {
+            rapidClickCount = 1;
+            firstRapidClickMs = clickNow;
+        }
+        lastRapidClickMs = clickNow;
+        if (rapidClickCount >= BUTTON_RAPID_RESET_CLICKS) {
+            cleanupBleOnly();
+            executePhysicalFactoryResetAndReboot(pin);
+        }
+    };
+
     auto pollButtonDuringVerify = [&]() {
         if (button) {
             auto ev = button->update();
-            if (ev == relay::domain::ButtonEvent::ShortPress && offlineTickCb) {
-                offlineTickCb(true);
+            if (ev == relay::domain::ButtonEvent::ShortPress) {
+                recordShortClickAndCheckReset(button->getPin());
+                if (offlineTickCb) {
+                    offlineTickCb(true);
+                }
             }
         }
         if (offlineTickCb) {
@@ -979,6 +1032,7 @@ QuickPairingResult runQuickPairing(unsigned long timeoutMs,
                 cleanupBleOnly();
                 return QuickPairingResult::SwitchToSoftAp;
             } else if (ev == relay::domain::ButtonEvent::ShortPress) {
+                recordShortClickAndCheckReset(button->getPin());
                 Serial.println("[PAIRING] Pulsación corta en Quick Pairing -> Conmutando relé localmente (BLE continúa activo).");
                 if (offlineTickCb) {
                     offlineTickCb(true);

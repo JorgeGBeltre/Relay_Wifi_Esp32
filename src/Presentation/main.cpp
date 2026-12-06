@@ -261,6 +261,9 @@ static void executeHotWifiAdoption(const std::string& targetSsid,
                 g_telemetry->publishEvent("WIFI_UPDATED", desc);
                 g_telemetry->publishStatus();
             }
+            if (g_controller) {
+                g_controller->notifyRuntimeTransportReloaded();
+            }
             return;
         }
         Serial.printf("[WIFI-MQTT5] La red '%s' no alcanza el broker MQTT; revirtiendo a '%s'...\n",
@@ -291,6 +294,9 @@ static void executeHotWifiAdoption(const std::string& targetSsid,
             g_telemetry->publishEvent("WIFI_UPDATE_FAILED", desc);
             g_telemetry->publishStatus();
         }
+    }
+    if (g_controller) {
+        g_controller->notifyRuntimeTransportReloaded();
     }
 }
 
@@ -324,6 +330,9 @@ static void reloadRuntimeConnectivity() {
     if (WiFi.status() == WL_CONNECTED && hasValidBrokerCredentials()) {
         infra::connectMQTT();
     }
+    if (g_controller) {
+        g_controller->notifyRuntimeTransportReloaded();
+    }
 }
 
 // Ejecuta el flujo de emparejamiento de 2 etapas:
@@ -343,7 +352,9 @@ static void runPairingWorkflow(bool isInitialUnprovisionedBoot) {
 
         if (res == QuickPairingResult::Provisioned) {
             Serial.println("[PAIRING] Credenciales recibidas y verificadas en Quick Pairing.");
-            reloadRuntimeConnectivity();
+            if (!isInitialUnprovisionedBoot) {
+                reloadRuntimeConnectivity();
+            }
             return;
         }
 
@@ -358,7 +369,9 @@ static void runPairingWorkflow(bool isInitialUnprovisionedBoot) {
             bool savedViaAp = infra::WifiApProvisioningPortal::startPortal(
                 180, &g_indicator, &g_button1, pollOfflineRelayTick);
             if (savedViaAp) {
-                reloadRuntimeConnectivity();
+                if (!isInitialUnprovisionedBoot) {
+                    reloadRuntimeConnectivity();
+                }
                 return;
             }
             if (!isInitialUnprovisionedBoot) {
@@ -540,14 +553,41 @@ void setup() {
             }
         });
 
+    controller.setOnFactoryResetRequestCallback([]() {
+        if (g_telemetry && infra::isMQTTConnected()) {
+            g_telemetry->publishEvent(
+                "DEVICE_UNLINKED",
+                "Restablecimiento físico por secuencia rápida de 5 pulsaciones; restaurando Quick Pairing",
+                "off",
+                "PHYSICAL_RESET");
+        }
+        pinMode(wifiLed, OUTPUT);
+        for (int i = 0; i < 8; ++i) {
+            digitalWrite(wifiLed, (i % 2 == 0) ? HIGH : LOW);
+            delay(75);
+        }
+        while (digitalRead(BUTTON_PIN1) == LOW) {
+            delay(20);
+        }
+        scheduleFactoryUnlink("PHYSICAL_RAPID_5X_RESET", 50UL);
+    });
+
     g_controller = &controller;
 
     // 4. Si no está aprovisionado en el primer arranque, iniciar flujo de emparejamiento BLE + SmartConfig
     //    manteniendo el botón físico y el relé 100% operativos en modo Offline-First.
+    //    No se llama a connectMQTT() antes de controller.setup(true) para que onMessage y onConnect
+    //    queden registrados antes de conectar y suscriban inmediatamente a commands/<ChipID>.
     if (!isProv) {
         timerScheduler.loadFromStorage();
         runPairingWorkflow(true);
         g_configRepo.load(devConfig);
+        g_wifi.setCredentials(devConfig.wifiSsid, devConfig.wifiPass);
+        const char* postBroker = !devConfig.mqttBroker.empty() ? devConfig.mqttBroker.c_str() : MQTT_SERVER;
+        int postPort = devConfig.mqttPort > 0 ? devConfig.mqttPort : MQTT_PORT;
+        const char* postApiKey = !devConfig.mqttUser.empty() ? devConfig.mqttUser.c_str() : API_KEY;
+        infra::initMQTT(postBroker, postPort, activeDeviceId.c_str(),
+                        postApiKey, root_ca_pem, FIRMWARE_VERSION);
     }
 
     controller.setup(true);
