@@ -204,6 +204,9 @@ static void executeHotWifiAdoption(const std::string& targetSsid,
     Serial.printf("[WIFI-MQTT5] Probando adopción de nueva red Wi-Fi '%s'...\n", targetSsid.c_str());
 
     infra::disconnectMQTT();
+    if (g_controller) {
+        g_controller->notifyTransportReset();
+    }
     if (g_lanServer) {
         g_lanServer->loop(false);
     }
@@ -326,6 +329,9 @@ static void reloadRuntimeConnectivity() {
         : (!updatedCfg.deviceId.empty() ? updatedCfg.deviceId.c_str() : "RELAY");
 
     infra::disconnectMQTT();
+    if (g_controller) {
+        g_controller->notifyTransportReset();
+    }
     infra::initMQTT(broker, port, devId, apiKey, root_ca_pem, FIRMWARE_VERSION);
     if (WiFi.status() == WL_CONNECTED && hasValidBrokerCredentials()) {
         infra::connectMQTT();

@@ -56,6 +56,7 @@ public:
 
     void setup(bool relaysAlreadyInitialized = false);
     void tick();
+    void notifyTransportReset() { mqttSubscriptionsActive_ = false; }
     void notifyRuntimeTransportReloaded();
 
     void onMqttConnected();
