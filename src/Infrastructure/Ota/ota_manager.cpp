@@ -32,7 +32,7 @@ void initOTA(const String& deviceId, const String& firmwareVersion) {
     });
 
     ota.onSuccess([](const String& ver) {
-        g_otaInProgress = false;
+        g_otaInProgress = true;
         Serial.printf("[OTA] Firmware v%s instalado con éxito! Reiniciando...\n", ver.c_str());
     });
 

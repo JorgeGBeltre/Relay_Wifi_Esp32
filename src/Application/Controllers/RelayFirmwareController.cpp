@@ -203,9 +203,9 @@ void RelayFirmwareController::tick() {
   }
 
   // 6. Gestión de OTA por chunks sobre MQTT 5.0 (MQTTOTAv5)
-  //    Es imprescindible bombear connectivity_.transport().loop() en cada iteración
-  //    mientras ota_.isInProgress() sea true para drenar los chunks 2..N del socket
-  //    TCP y mantener vivo el keep-alive MQTT 5.0 hasta completar y reiniciar.
+  //    ota_.handle() se evalúa también fuera de isInProgress() para ejecutar el
+  //    reinicio diferido (_ctx.pendingRestart) tras publicar ota/<ChipID>/success.
+  ota_.handle();
   if (ota_.isInProgress()) {
     indicator_.show(domain::IndicatorStatus::OtaProgress);
     if (connectivity_.isOnline()) {
